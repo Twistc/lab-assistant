@@ -1,0 +1,7 @@
+{
+  "provider": "builtin",
+  "base_url": "",
+  "api_key": "",
+  "api_key_env": "LAB_SEARCH_API_KEY",
+  "fallback": true
+}

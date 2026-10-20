@@ -1,0 +1,71 @@
+{
+  "revision": 0,
+  "routing": "shadow",
+  "economy": {
+    "model": "qwen3.7-flash",
+    "provider": "dashscope",
+    "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "api_key": "",
+    "api_key_env": "DASHSCOPE_API_KEY",
+    "protocol": "openai",
+    "tools": true,
+    "vision": false,
+    "context_window": 32768,
+    "max_tokens": 2048,
+    "input_price": 0.2,
+    "output_price": 0.8,
+    "currency": "CNY"
+  },
+  "fast": {
+    "model": "",
+    "provider": "",
+    "base_url": "",
+    "api_key": "",
+    "api_key_env": "",
+    "protocol": "openai",
+    "tools": true,
+    "vision": false,
+    "context_window": 65536,
+    "max_tokens": 4096,
+    "input_price": null,
+    "output_price": null,
+    "currency": "CNY"
+  },
+  "strong": {
+    "model": "",
+    "provider": "",
+    "base_url": "",
+    "api_key": "",
+    "api_key_env": "",
+    "protocol": "openai",
+    "tools": true,
+    "vision": false,
+    "context_window": 65536,
+    "max_tokens": 4096,
+    "input_price": null,
+    "output_price": null,
+    "currency": "CNY"
+  },
+  "jev": {
+    "enabled": false,
+    "base_url": "https://api.typesafe.ai",
+    "model": "jev-1.13.0",
+    "api_key": "",
+    "api_key_env": "TYPESAFE_API_KEY",
+    "timeout": 3,
+    "min_confidence": 0.85,
+    "min_margin": 0.2,
+    "input_price": null,
+    "currency": "CNY"
+  },
+  "verification": {
+    "enabled": true,
+    "repair_attempts": 1
+  },
+  "debug": {"enabled": false, "request_reasoning": false},
+  "quality": {"enabled": true, "max_searches": 6, "max_stalled_searches": 2, "max_reviews": 2},
+  "experience": {
+    "enabled": true,
+    "max_items": 4
+  }
+}

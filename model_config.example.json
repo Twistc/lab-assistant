@@ -1,0 +1,9 @@
+{
+  "provider": "deepseek",
+  "model": "deepseek-v4-pro",
+  "base_url": "https://api.deepseek.com",
+  "api_key": "",
+  "max_tokens": 4096,
+  "thinking": "disabled",
+  "fallback_chain": []
+}

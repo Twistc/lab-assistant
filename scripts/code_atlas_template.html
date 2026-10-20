@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lab Assistant · 源码地图</title>
+<style>
+:root{font-family:system-ui,'Microsoft YaHei',sans-serif;color:#253a35;background:#f4f7f2}*{box-sizing:border-box}body{margin:0}header{padding:24px 32px;background:#fff;border-bottom:1px solid #dbe3db}h1{margin:0 0 8px;font-size:26px}p{line-height:1.7}header p{margin:4px 0;color:#597168}.controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}input,select,button{font:inherit;border:1px solid #b8cdbf;border-radius:8px;padding:10px;background:white;color:inherit}input{flex:1;min-width:240px}button{cursor:pointer}main{display:grid;grid-template-columns:430px minmax(0,1fr);height:calc(100vh - 190px);min-height:400px}#results{overflow:auto;padding:16px;border-right:1px solid #dbe3db}.result{display:block;width:100%;text-align:left;margin-bottom:8px;line-height:1.5}.result:hover,.result.active{background:#e4efe3;border-color:#71977b}.result strong{display:block;overflow-wrap:anywhere}.meta{font-size:12px;color:#63796e}.detail{padding:22px;overflow:auto}h2{overflow-wrap:anywhere}pre{background:#fff;border:1px solid #dbe3db;border-radius:9px;padding:16px;overflow:auto;font:13px/1.7 Consolas,monospace;tab-size:4;white-space:pre}.notes{background:#e8f0e7;border-radius:8px;padding:12px;line-height:1.7}.call{margin:3px;display:inline-block;font-size:12px;padding:5px 8px}a{color:#285f47}#count{margin-top:10px;font-size:13px}details{margin:14px 0}summary{cursor:pointer;font-weight:600}@media(max-width:800px){header{padding:18px}main{display:block;height:auto}#results{max-height:38vh;border-right:0;border-bottom:1px solid #ccc}.detail{padding:16px}}
+</style></head><body>
+<header><h1>Lab Assistant 源码地图</h1><p>搜索文件、函数、按钮、事件、HTTP 接口或模型工具。内容来自本地源码静态扫描，不连接模型和业务数据库。</p>
+<div class="controls"><input id="query" type="search" placeholder="例如：发送、research_task、/api/chat、保存记忆" aria-label="搜索源码"><select id="kind" aria-label="索引类别"><option value="all">所有类别</option><option value="element">界面控件</option><option value="event">事件绑定</option><option value="route">HTTP 接口</option><option value="tool">模型工具</option><option value="symbol">函数 / 类</option><option value="file">源文件</option></select></div><div id="count"></div></header>
+<main><aside id="results" aria-label="搜索结果"></aside><article id="detail" class="detail"><h2>从一个动作开始追踪</h2><p>选择左侧条目查看它的真实源码。函数条目还会列出静态调用名称；可点击名称继续查找。</p><p>按钮可能先改变本地状态，或通过事件委托调用处理器。请结合技术手册第 6、7 章阅读完整链路。</p><p><a href="README.md">打开源码技术手册目录</a></p></article></main>
+<script id="atlas-data" type="application/json">__ATLAS_DATA__</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('atlas-data').textContent), files=new Map(data.files.map(f=>[f.path,f]));
+const entries=[...data.files.map(x=>({...x,kind:'file',file:x.path,line:1,end:x.lines,title:x.path})),
+...data.symbols.map(x=>({...x,kind:'symbol',title:x.name})),...data.routes.map(x=>({...x,kind:'route',title:x.method+' '+x.path})),
+...data.tools.map(x=>({...x,kind:'tool',title:x.name})),...data.elements.map(x=>({...x,kind:'element',title:x.label||x.id||x.selector||x.tag})),
+...data.events.map(x=>({...x,kind:'event',title:x.event+' '+x.target}))];
+const names={file:'文件',symbol:'函数 / 类',route:'HTTP 接口',tool:'模型工具',element:'界面控件',event:'事件绑定'};
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
+function search(){const q=document.getElementById('query').value.trim().toLowerCase(),kind=document.getElementById('kind').value;
+const result=entries.filter(x=>(kind==='all'||x.kind===kind)&&(!q||[x.title,x.file,x.description,x.owner,x.handler,JSON.stringify(x.handlers||{}),JSON.stringify(x.data||[]),x.condition].join(' ').toLowerCase().includes(q)));
+document.getElementById('count').textContent=`找到 ${result.length} 项 · 显示前 ${Math.min(180,result.length)} 项 · ${data.files.length} 个源文件`;
+const list=document.getElementById('results');list.replaceChildren();for(const item of result.slice(0,180)){const b=el('button',undefined,'result');b.append(el('strong',item.title),el('span',`${names[item.kind]} · ${item.file}:${item.line}`,'meta'));b.onclick=()=>{list.querySelectorAll('.active').forEach(n=>n.classList.remove('active'));b.classList.add('active');show(item);};list.append(b);}}
+function codeBlock(file,start,end){const f=files.get(file),ls=f.source.split('\n');const pre=el('pre');pre.textContent=ls.slice(start-1,end).map((line,i)=>String(start+i).padStart(5)+'  '+line).join('\n');return pre;}
+function show(item){const box=document.getElementById('detail');box.replaceChildren(el('h2',item.title),el('p',`${item.file}:${item.line} · ${names[item.kind]}`,'meta'));
+const facts={};for(const k of ['description','doc','condition','fields','handlers','data','owner','handler','endpoints','storage','module','imports'])if(item[k]&&(!(Array.isArray(item[k]))||item[k].length))facts[k]=item[k];
+if(Object.keys(facts).length){const p=el('pre');p.textContent=JSON.stringify(facts,null,2);box.append(p);}
+if(item.kind==='element'){const near=data.events.filter(e=>e.file===item.file&&((item.id&&e.target.includes(item.id))||(item.selector&&e.target.includes(item.selector))));
+const note=el('div','控件定义不一定直接含完整业务逻辑；查看内联动作、data 属性及对应的委托处理器。','notes');box.append(note);near.forEach(e=>{const b=el('button',e.event+' '+e.target,'call');b.onclick=()=>show({...e,kind:'event',title:e.target});box.append(b);});}
+const f=files.get(item.file);const owner=data.symbols.filter(s=>s.file===item.file&&s.line<=item.line&&s.end>=item.line).sort((a,b)=>(a.end-a.line)-(b.end-b.line))[0];
+const start=item.kind==='file'?1:item.line;const end=item.end||Math.min(f.lines,item.line+35);box.append(el('h3','源码'),codeBlock(item.file,start,end));
+if(owner&&item.kind!=='symbol'&&owner.end> end){const d=el('details');d.append(el('summary','展开所在函数：'+owner.name),codeBlock(item.file,owner.line,owner.end));box.append(d);}
+const calls=item.calls||owner?.calls||[];if(calls.length){box.append(el('h3','静态调用名称（名称相同不代表已经解析到同一实现）'));for(const call of calls){const b=el('button',call,'call');b.onclick=()=>{document.getElementById('query').value=call.split('.').pop();document.getElementById('kind').value='all';search();};box.append(b);}}
+}
+document.getElementById('query').addEventListener('input',search);document.getElementById('kind').addEventListener('change',search);search();
+</script></body></html>

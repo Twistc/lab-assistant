@@ -1,0 +1,21 @@
+name: lab-assistant
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:${LAB_PORT:-9890}:9890"
+    environment:
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    volumes:
+      - lab-data:/app/data
+      - lab-config:/app/config
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9890/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+volumes:
+  lab-data:
+  lab-config:

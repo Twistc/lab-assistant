@@ -1,0 +1,10 @@
+{
+  "project": "Lab Assistant",
+  "english_name": "Lab Assistant",
+  "developer": "lxy",
+  "authorship": "由 lxy 负责当前版本的开发与维护。",
+  "code_source": "local_working_tree",
+  "entry_point": "app.py",
+  "identity_updated": "2026-10-20",
+  "note": "项目身份以 project_identity.py 为准；架构、模块、功能和验证结论均依据当前本地代码。"
+}

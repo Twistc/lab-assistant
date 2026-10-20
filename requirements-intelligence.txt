@@ -1,0 +1,3 @@
+# Offline prompt optimization; base chat does not import GEPA.
+-r requirements.txt
+gepa==0.1.4

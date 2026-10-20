@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>lab助手 · 记忆研究工作台</title>
+    <link rel="stylesheet" href="/research.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/"
+        ><span class="eye">◉</span> lab助手
+        <span class="brand-sub">研究工作台</span></a
+      >
+      <nav>
+        <span id="model-status" class="model-status">正在连接…</span
+        ><button id="settings-button" class="quiet">模型与预算</button
+        ><button id="docs-button" class="quiet">技术文档</button
+        ><a id="personal-return" href="/" class="quiet">返回个人助手 ↗</a>
+      </nav>
+    </header>
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="side-heading">
+          <h2>资料库</h2>
+          <span id="source-count" class="count">0</span>
+        </div>
+        <p class="side-help">勾选本次研究使用的资料。</p>
+        <div class="source-actions">
+          <button id="upload-button" class="secondary">＋ 导入文件</button
+          ><button id="paste-button" class="secondary">粘贴文本</button>
+        </div>
+        <input
+          id="file-input"
+          type="file"
+          accept=".md,.txt,.rst,.json,.csv,.py,.js,.pdf"
+          multiple
+          hidden
+        />
+        <div id="source-list" class="source-list">
+          <p class="empty-small">还没有资料。</p>
+        </div>
+        <button id="demo-button" class="text-button">
+          载入两份演示资料 ↗
+        </button>
+        <div class="history-heading">
+          <h2>研究记录</h2>
+          <button id="refresh-button" class="quiet">刷新</button>
+        </div>
+        <div id="task-list" class="task-list"></div>
+        <div class="sidebar-note">
+          资料保存在本地。开始研究时，选中的内容会发送给已配置的模型。
+        </div>
+      </aside>
+      <main>
+        <section class="intro">
+          <div class="eyebrow">RESEARCH WITH MEMORY</div>
+          <h1>让每个结论，<br />都能回到原文。</h1>
+          <p>
+            围绕任务选择记忆，按需展开细节。资料更新后，重新核查受影响的结论。
+          </p>
+          <p id="conversation-link" hidden>
+            本次研究会关联当前对话，返回个人助手即可继续使用结论。
+          </p>
+        </section>
+        <section class="composer card">
+          <label for="question" class="section-label">这次想研究什么？</label
+          ><textarea
+            id="question"
+            rows="3"
+            maxlength="12000"
+            placeholder="例如：比较 Atlas 和 Beacon 的检索预算与记忆更新方式，给出原文依据。"
+          ></textarea>
+          <div class="composer-footer">
+            <div>
+              <label for="mode" class="sr-only">记忆策略</label
+              ><select id="mode">
+                <option value="adaptive">自适应记忆</option>
+                <option value="rag">普通检索 · 原文片段</option>
+                <option value="window">最近片段 · 固定窗口</option>
+                <option value="summary">仅摘要</option></select
+              ><span id="selection-count" class="muted">已选 0 份资料</span>
+            </div>
+            <button id="run-button" class="primary">
+              开始研究 <span>↗</span>
+            </button>
+          </div>
+          <details class="strategy-help">
+            <summary>这些记忆策略有什么区别？</summary>
+            <p>
+              自适应记忆先看摘要，再通过工具核对原文；普通检索直接提供相关片段；固定窗口提供最后的片段；仅摘要只提供文档概述。四种策略共享模型与预算，适合比较质量和开销。
+            </p>
+          </details>
+        </section>
+        <div id="notice" role="alert" class="notice" hidden></div>
+        <section id="welcome" class="welcome">
+          <span class="welcome-symbol">◎</span>
+          <h2>从一个可核查的问题开始</h2>
+          <p>
+            导入自己的资料，或载入演示资料。研究过程中可以查看节点进度、工具记录和引用原文。
+          </p>
+          <div class="walkthrough">
+            <span><b>01</b> 选择资料</span><span><b>02</b> 执行与核查</span
+            ><span><b>03</b> 追溯与更新</span>
+          </div>
+        </section>
+        <section id="workspace" hidden>
+          <div class="result-heading">
+            <div>
+              <div class="eyebrow">RESEARCH RECORD</div>
+              <h2 id="task-title"></h2>
+            </div>
+            <div class="result-actions">
+              <span id="task-status" class="badge"></span
+              ><button id="cancel-button" class="secondary" hidden>取消</button
+              ><button id="resume-button" class="secondary" hidden>
+                继续 / 重新核查</button
+              ><button id="export-button" class="secondary" hidden>
+                导出报告
+              </button>
+            </div>
+          </div>
+          <div id="stale-banner" class="stale-banner" hidden>
+            引用资料已更新。这份报告保留了历史证据，请点击“重新核查”更新受影响的步骤。
+          </div>
+          <div id="task-error" class="notice" hidden></div>
+          <div id="metrics" class="metrics"></div>
+          <section class="card progress-card">
+            <div class="section-heading">
+              <h3>执行步骤</h3>
+              <span id="node-progress" class="muted"></span>
+            </div>
+            <div id="nodes" class="nodes"></div>
+          </section>
+          <section class="card report-card">
+            <div class="section-heading">
+              <h3>结论与证据</h3>
+              <span id="claim-count" class="muted"></span>
+            </div>
+            <div id="claims"></div>
+            <div id="uncertainties"></div>
+          </section>
+          <details class="card trace-card">
+            <summary>
+              执行记录 <span class="muted">检索、原文展开、归档与审阅</span>
+            </summary>
+            <div id="events" class="events"></div>
+          </details>
+        </section>
+        <footer>
+          Lab Assistant Research · 开发者 lxy · 证据检查帮助定位依据，重要结论仍建议核对原文。
+        </footer>
+      </main>
+    </div>
+    <dialog id="editor-dialog">
+      <form id="editor-form">
+        <div class="dialog-heading">
+          <h2 id="editor-title">添加资料</h2>
+          <button type="button" data-close class="quiet">关闭 ✕</button>
+        </div>
+        <input id="source-id" type="hidden" /><label
+          >资料名称<input
+            id="source-name"
+            required
+            maxlength="200"
+            placeholder="例如：架构笔记.md" /></label
+        ><label
+          >来源链接 / 备注（可选）<input
+            id="source-origin"
+            placeholder="" /></label
+        ><label
+          >正文<textarea id="source-content" rows="15" required></textarea>
+        </label>
+        <p class="muted">更新正文会生成新版本，并标记相关记忆和报告过期。</p>
+        <div class="dialog-actions">
+          <button id="delete-source" type="button" class="danger" hidden>
+            删除资料</button
+          ><button type="submit" class="primary">保存资料</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="inspect-dialog" class="wide-dialog">
+      <div class="dialog-heading">
+        <h2 id="inspect-title">原文</h2>
+        <button data-close class="quiet">关闭 ✕</button>
+      </div>
+      <div id="inspect-body"></div>
+    </dialog>
+    <dialog id="settings-dialog">
+      <form id="settings-form">
+        <div class="dialog-heading">
+          <h2>模型与执行预算</h2>
+          <button type="button" data-close class="quiet">关闭 ✕</button>
+        </div>
+        <label>模型<input name="model" id="setting-model" /></label
+        ><label>Base URL<input name="base_url" id="setting-base" /></label
+        ><label
+          >API Key<input
+            name="api_key"
+            type="password"
+            autocomplete="new-password"
+            placeholder="留空保留当前密钥"
+        /></label>
+        <div class="settings-grid">
+          <label
+            >模型调用上限<input
+              name="max_model_calls"
+              id="setting-calls"
+              type="number"
+              min="2"
+              max="40" /></label
+          ><label
+            >Token 上限<input
+              name="max_total_tokens"
+              id="setting-tokens"
+              type="number"
+              min="1000"
+              max="250000" /></label
+          ><label
+            >时间上限（秒）<input
+              name="max_seconds"
+              id="setting-seconds"
+              type="number"
+              min="10"
+              max="3600" /></label
+          ><label
+            >审阅返工次数<input
+              name="max_rework_rounds"
+              id="setting-rework"
+              type="number"
+              min="0"
+              max="2"
+          /></label>
+        </div>
+        <p class="muted">
+          预算按每次执行或继续计算，研究记录同时显示累计用量。密钥只保存在本地，不会回显。
+        </p>
+        <div class="dialog-actions">
+          <button type="submit" class="primary">保存设置</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="/research.js" defer></script>
+  <link rel="stylesheet" href="/onboarding.css">
+<script src="/onboarding.js"></script>
+</body>
+</html>

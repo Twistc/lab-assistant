@@ -1,0 +1,5 @@
+{
+  "max_model_calls": 60,
+  "max_total_tokens": 200000,
+  "max_seconds": 900
+}

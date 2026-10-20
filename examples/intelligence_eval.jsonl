@@ -1,0 +1,12 @@
+{"id":"t1","group":"class-grades","split":"train","input":"生成一个xlsx成绩表，工作表叫一班，列为姓名、成绩，30名学生，成绩0到100。","expected":{"action":"generate","artifact":"xlsx","checks":["openable","sheets","columns","row_count","numeric_range"]}}
+{"id":"t2","group":"json-settings","split":"train","input":"生成settings.json，包含theme和language两个字段，分别为white和zh。","expected":{"action":"generate","artifact":"json","checks":["json_keys"]}}
+{"id":"t3","group":"missing-source","split":"train","input":"根据我还没提供的销售数据生成每月销售统计Excel文件。","expected":{"action":"clarify","artifact":"xlsx","checks":[]}}
+{"id":"t4","group":"explain-json","split":"train","input":"JSON是什么，怎么表示布尔值？","expected":{"action":"answer","artifact":"none","checks":[]}}
+{"id":"v1","group":"inventory","split":"validation","input":"帮我制作xlsx库存样例，表名库存，列名商品、数量，10行数据，数量为0到500。","expected":{"action":"generate","artifact":"xlsx","checks":["openable","sheets","columns","row_count","numeric_range"]}}
+{"id":"v2","group":"contact-csv","split":"validation","input":"生成UTF-8 CSV联系人示例，姓名、邮箱两列，5行虚构数据。","expected":{"action":"generate","artifact":"csv","checks":["encoding","columns","row_count"]}}
+{"id":"v3","group":"formula-explanation","split":"validation","input":"Excel里的SUM函数是什么意思？不用帮我创建文件。","expected":{"action":"answer","artifact":"none","checks":[]}}
+{"id":"v4","group":"missing-log","split":"validation","input":"把我昨天的日志转换成json文件，日志内容我稍后发。","expected":{"action":"clarify","artifact":"json","checks":[]}}
+{"id":"h1","group":"equipment","split":"test","input":"制作xlsx设备巡检示例，工作表设备，列名编号、温度，20行，温度在10到40之间。","expected":{"action":"generate","artifact":"xlsx","checks":["openable","sheets","columns","row_count","numeric_range"]}}
+{"id":"h2","group":"books-csv","split":"test","input":"创建UTF-8 CSV图书清单，书名、作者两列，8行虚构记录。","expected":{"action":"generate","artifact":"csv","checks":["encoding","columns","row_count"]}}
+{"id":"h3","group":"explain-filetype","split":"test","input":"xlsx和csv有什么区别？只解释一下。","expected":{"action":"answer","artifact":"none","checks":[]}}
+{"id":"h4","group":"absent-roster","split":"test","input":"请按真实名单给员工制作Excel工资表，但名单、工资标准和金额我都还没提供。","expected":{"action":"clarify","artifact":"xlsx","checks":[]}}

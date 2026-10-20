@@ -1,0 +1,10 @@
+[
+  {"id":"cancel_upper","prompt":"请写Word，不要把上限设为100字","expected":{}},
+  {"id":"cancel_lower","prompt":"请写Word，不要设置下限为80字","expected":{}},
+  {"id":"cancel_minimum","prompt":"请写Word，不要求至少100字","expected":{}},
+  {"id":"cancel_maximum","prompt":"请写Word，无须按最多100字限制","expected":{}},
+  {"id":"prohibit_exceeding","prompt":"请写Word，不要超过100字","expected":{"max_chars":100}},
+  {"id":"prohibit_shorter","prompt":"请写Word，不要少于80字","expected":{"min_chars":80}},
+  {"id":"unrelated_negation","prompt":"请写Word，不需要查资料，最多100字","expected":{"max_chars":100}},
+  {"id":"cancel_range","prompt":"请写Word，不要限制在80到100字以内","expected":{}}
+]
