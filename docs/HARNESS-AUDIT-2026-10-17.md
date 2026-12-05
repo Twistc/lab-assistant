@@ -63,7 +63,7 @@ P1 表示应优先处理的执行/访问/预算边界问题；P2 表示需要修
 
 ### A01：本地接口的来源保护没有统一执行
 
-位置：[public_access.py:148](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/public_access.py:148>)、[server.py:2494](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/server.py:2494>)、[server.py:3687](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/server.py:3687>)。
+位置：[public_access.py:148](<../public_access.py#L148>)、[server.py:2494](<../server.py#L2494>)、[server.py:3687](<../server.py#L3687>)。
 
 本机模式下 `public_access.guard()` 基本直接放行；`_check_auth()` 恒为真；普通 JSON 响应设置 `Access-Control-Allow-Origin: *`。新建对话和 personal/research/intelligence 部分接口各自检查 Origin，但 `/api/chat` 和 `/api/messages` 没有获得同样保护。
 
@@ -79,7 +79,7 @@ P1 表示应优先处理的执行/访问/预算边界问题；P2 表示需要修
 
 ### A02：可选模块故障变成执行策略放行
 
-位置：[server.py:5283](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/server.py:5283>)、[tools/registry.py:338](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/tools/registry.py:338>)、[intelligence/runtime.py:149](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/intelligence/runtime.py:149>)。
+位置：[server.py:5283](<../server.py#L5283>)、[tools/registry.py:338](<../tools/registry.py#L338>)、[intelligence/runtime.py:149](<../intelligence/runtime.py#L149>)。
 
 `Service.begin()` 的异常被当成可选智能功能失败吞掉，`_intelligence` 保持 None。然而规划限制也放在这个对象的 `before_tool()` 中，最终验收缺失时又使用 `status=disabled`，不必然令聊天变为 partial。
 
@@ -93,7 +93,7 @@ P1 表示应优先处理的执行/访问/预算边界问题；P2 表示需要修
 
 ### A03：旧 spawn_agent 的只读白名单允许写入
 
-位置：[tools/spawn_agent.py:25](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/tools/spawn_agent.py:25>)、[tools/spawn_agent.py:158](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/tools/spawn_agent.py:158>)。
+位置：[tools/spawn_agent.py:25](<../tools/spawn_agent.py#L25>)、[tools/spawn_agent.py:158](<../tools/spawn_agent.py#L158>)。
 
 `_is_bash_read_only()` 只检查命令前缀，允许 `echo`、任意 `python -c`、curl/wget 等。`allow_write=False` 时执行 `echo audit > readonly-proof.txt`，真实生成了文件。探针走的是注册器及实际 bash 实现，未伪造写入结果。
 
@@ -105,7 +105,7 @@ P1 表示应优先处理的执行/访问/预算边界问题；P2 表示需要修
 
 ### A04：个人请求账本漏记内部重试
 
-位置：[llm.py:880](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/llm.py:880>)、[personal/budget.py:44](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/personal/budget.py:44>)、[server.py:6071](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/server.py:6071>)。
+位置：[llm.py:880](<../llm.py#L880>)、[personal/budget.py:44](<../personal/budget.py#L44>)、[server.py:6071](<../server.py#L6071>)。
 
 聊天循环在一次 `chat_stream_cached()` 外预扣一次预算，但基础 `LLMConfig` 默认 `connection_attempts=3`，流式适配器会在内部继续连接。路由实际选中配置槽时设置 attempts=1；关闭路由、观察模式、保留当前模型或回退到基础配置时，仍可能走默认 3 次路径。
 
@@ -119,7 +119,7 @@ P1 表示应优先处理的执行/访问/预算边界问题；P2 表示需要修
 
 ### A05：取消后仍主动进行下一次连接
 
-位置：[llm.py:882](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/llm.py:882>)、[llm.py:900](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/llm.py:900>)。
+位置：[llm.py:882](<../llm.py#L882>)、[llm.py:900](<../llm.py#L900>)。
 
 连接重试循环没有检查取消事件，退避使用 `time.sleep()`。取消检查在收到流式数据之后才执行。
 
@@ -129,7 +129,7 @@ P1 表示应优先处理的执行/访问/预算边界问题；P2 表示需要修
 
 ### A06：缓存把半截回答重放为完整回答
 
-位置：[llm.py:1081](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/llm.py:1081>)、[llm.py:1115](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/llm.py:1115>)。
+位置：[llm.py:1081](<../llm.py#L1081>)、[llm.py:1115](<../llm.py#L1115>)。
 
 缓存写入只排除 `interrupted`，没有排除 `finish_reason=length`；缓存命中则统一返回 `finish_reason=stop`。
 
@@ -139,7 +139,7 @@ P1 表示应优先处理的执行/访问/预算边界问题；P2 表示需要修
 
 ### A07：子任务把 error 字典计作成功
 
-位置：[tools/spawn_agent.py:182](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/tools/spawn_agent.py:182>)。
+位置：[tools/spawn_agent.py:182](<../tools/spawn_agent.py#L182>)。
 
 `execute_tool()` 通常把异常变为 error 字典返回，旧 `spawn_agent` 却只看调用是否抛异常，然后无条件填写 `success=True`。
 
@@ -149,7 +149,7 @@ P1 表示应优先处理的执行/访问/预算边界问题；P2 表示需要修
 
 ### A08：缓存命中没有传递到预算与调用记录
 
-位置：[llm.py:1090](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/llm.py:1090>)、[server.py:6131](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/server.py:6131>)、[intelligence/router.py:101](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/intelligence/router.py:101>)。
+位置：[llm.py:1090](<../llm.py#L1090>)、[server.py:6131](<../server.py#L6131>)、[intelligence/router.py:101](<../intelligence/router.py#L101>)。
 
 适配器发 `_cache_hit=True`，调用方读 `event.get('cache_hit')`。探针中缓存命中事件真实存在，但按服务器读取方式得到 False。
 
@@ -159,7 +159,7 @@ P1 表示应优先处理的执行/访问/预算边界问题；P2 表示需要修
 
 ### A09：较长运行的审计记录没有完整读取路径
 
-位置：[intelligence/store.py:110](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/intelligence/store.py:110>)。
+位置：[intelligence/store.py:110](<../intelligence/store.py#L110>)。
 
 `Store.run()` 返回最早 500 条普通事件、最早 200 条 trace，没有 cursor、has_more 或 truncated 标志。
 
@@ -171,7 +171,7 @@ P1 表示应优先处理的执行/访问/预算边界问题；P2 表示需要修
 
 ### A10：翻译评分器存在明确的语义误放
 
-位置：[scripts/eval_live_matrix.py:136](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/scripts/eval_live_matrix.py:136>)。
+位置：[scripts/eval_live_matrix.py:136](<../scripts/eval_live_matrix.py#L136>)。
 
 固定测试要求翻译“我每天学习”。评分器仅检查 study/learn 和 every day/each day/daily 等关键词。
 
@@ -183,7 +183,7 @@ P1 表示应优先处理的执行/访问/预算边界问题；P2 表示需要修
 
 ## 另一个已验证的安全边界：模型参数不是用户批准
 
-位置：[tools/file_tools.py:402](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/tools/file_tools.py:402>)、[tools/bash.py:210](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/tools/bash.py:210>)。
+位置：[tools/file_tools.py:402](<../tools/file_tools.py#L402>)、[tools/bash.py:210](<../tools/bash.py#L210>)。
 
 在 `allow_outside=False` 的临时工作区，向外部路径写文件先被拒绝；相同调用仅加上模型可填写的 `confirm=True` 后，实际写入成功。bash 的危险操作也允许通过模型参数确认。这是代码显式提供的行为，不应冒充本轮新发现的解析错误。
 
@@ -259,12 +259,12 @@ Pop-Location
 
 探针默认针对本次已保存源码快照；修复后要先更新被测快照，再用 `--expect-fixed` 检查，避免误把旧副本结果当成修复后的结果。
 
-- [汇总结果](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/artifacts/audit-20261017/evaluation-summary.json>)
-- [缺陷复现结果](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/artifacts/audit-20261017/boundary-probes.json>)
-- [复现脚本](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/artifacts/audit-20261017/probe_boundaries.py>)
-- [基础回归运行器](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/artifacts/audit-20261017/run_audit.py>)
-- [机制矩阵结果](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/artifacts/audit-20261017/mechanism-matrix/summary.json>)
-- [本次源码 SHA256 清单](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/artifacts/audit-20261017/source-manifest.json>)
-- [源码规模与脱敏配置摘要](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/artifacts/audit-20261017/source-review-metadata.json>)
+- [汇总结果](<../artifacts/audit-20261017/evaluation-summary.json>)
+- [缺陷复现结果](<../artifacts/audit-20261017/boundary-probes.json>)
+- [复现脚本](<../artifacts/audit-20261017/probe_boundaries.py>)
+- [基础回归运行器](<../artifacts/audit-20261017/run_audit.py>)
+- [机制矩阵结果](<../artifacts/audit-20261017/mechanism-matrix/summary.json>)
+- [本次源码 SHA256 清单](<../artifacts/audit-20261017/source-manifest.json>)
+- [源码规模与脱敏配置摘要](<../artifacts/audit-20261017/source-review-metadata.json>)
 
 回归日志和各集成脚本的 JSON/截图保存在同一审计目录及其 sandbox/artifacts/local 下。尚未验证的范围：新的付费模型语义表现、任意公网网页的浏览器访问条件、生产多用户负载、进程/断电恢复、业务外部写入的一致性和真实账单。本报告未修复上述业务缺陷，也未将固定响应验收换算为真实 Agent 成功率。

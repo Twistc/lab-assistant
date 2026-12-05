@@ -10,7 +10,7 @@
 
 `app.main` 的输入是命令行参数与配置文件是否存在。它先固定 cwd、创建数据目录、仅在缺失时复制配置模板，再探测端口是否已有兼容服务；最后启动主 HTTP 进程，并在退出路径关闭研究线程池。
 
-来源：[app.py:12](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/app.py:12>)；完整函数 `main`（不含外围 import/装饰器）。
+来源：[app.py:12](<../../app.py#L12>)；完整函数 `main`（不含外围 import/装饰器）。
 
 ```python
 def main():
@@ -59,7 +59,7 @@ def main():
 
 `ChatRequests.claim` 输入 topic_id、request_id、消息、附件。None 表示本请求取得执行权；二元组表示可立即返回的 HTTP 状态与载荷。它先计算载荷指纹，再在写事务内判断是否已存在，因此两个线程同时重投同一编号不会各自执行一次。
 
-来源：[personal/chat_requests.py:45](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/personal/chat_requests.py:45>)；完整函数 `ChatRequests.claim`（不含外围 import/装饰器）。
+来源：[personal/chat_requests.py:45](<../../personal/chat_requests.py#L45>)；完整函数 `ChatRequests.claim`（不含外围 import/装饰器）。
 
 ```python
 def claim(self, topic_id, request_id, message, attachments):
@@ -88,7 +88,7 @@ def claim(self, topic_id, request_id, message, attachments):
 
 `keys` 为一条显示消息生成多个身份别名；`dedupe` 用 Map 把别名映射到结果数组的位置。后续消息同时带数据库 ID 与 request_id 时，就能补全原来的乐观消息。
 
-来源：[public/chat_identity.js:8](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/public/chat_identity.js:8>)；完整函数 `keys`（不含外围 import/装饰器）。
+来源：[public/chat_identity.js:8](<../../public/chat_identity.js#L8>)；完整函数 `keys`（不含外围 import/装饰器）。
 
 ```javascript
   function keys(message) {
@@ -105,7 +105,7 @@ def claim(self, topic_id, request_id, message, attachments):
   }
 ```
 
-来源：[public/chat_identity.js:20](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/public/chat_identity.js:20>)；完整函数 `dedupe`（不含外围 import/装饰器）。
+来源：[public/chat_identity.js:20](<../../public/chat_identity.js#L20>)；完整函数 `dedupe`（不含外围 import/装饰器）。
 
 ```javascript
   function dedupe(messages) {
@@ -136,7 +136,7 @@ working/live 过程泡绕过合并；有可靠身份时不比较文本；旧记�
 
 `Handler._handle_chat` 做类型、空消息、编号校验并调用 claim。只有取得执行权才进入庞大的 `_run_chat`。`_chat_json` 把 request_id 补入载荷，先保存回执，再向浏览器写入。topic_id 由具体回执构造处提供。
 
-来源：[server.py:5083](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/server.py:5083>)；完整函数 `Handler._handle_chat`（不含外围 import/装饰器）。
+来源：[server.py:5083](<../../server.py#L5083>)；完整函数 `Handler._handle_chat`（不含外围 import/装饰器）。
 
 ```python
 def _handle_chat(self, data):
@@ -209,7 +209,7 @@ def _handle_chat(self, data):
         self._chat_delivery = None
 ```
 
-来源：[server.py:5152](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/server.py:5152>)；完整函数 `Handler._chat_json`（不含外围 import/装饰器）。
+来源：[server.py:5152](<../../server.py#L5152>)；完整函数 `Handler._chat_json`（不含外围 import/装饰器）。
 
 ```python
 def _chat_json(self, status, payload):
@@ -231,7 +231,7 @@ def _chat_json(self, status, payload):
 
 `_run_chat` 很长，以下选取三个连接点，完整阶段见第 2 章。每次真实模型请求前重新注入个人状态并计账；模型流由后端消费，再更新 working 状态；工具原文归档后以完整 tool_call_id 协议写回下一轮上下文。
 
-来源：[server.py:5879](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/server.py:5879>)；真实源码连续节选，第 5879–5889 行。
+来源：[server.py:5879](<../../server.py#L5879>)；真实源码连续节选，第 5879–5889 行。
 
 ```python
             msgs[0]["content"] = refresh_context(msgs[0]["content"], personal, tid, agent=role_agent)
@@ -247,7 +247,7 @@ def _chat_json(self, status, payload):
             _request_config.max_tokens = chat_budget.begin(_request_estimate, llm_config.max_tokens)
 ```
 
-来源：[server.py:5912](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/server.py:5912>)；真实源码连续节选，第 5912–5954 行。
+来源：[server.py:5912](<../../server.py#L5912>)；真实源码连续节选，第 5912–5954 行。
 
 ```python
             for event in chat_stream_cached(_request_config, msgs, tools=_get_enabled_tool_defs(tid), cancel_event=cancel_evt, verify_ssl=_VERIFY_SSL):
@@ -295,7 +295,7 @@ def _chat_json(self, status, payload):
             chat_budget.record(_request_estimate, turn_usage, _estimate_tokens([{"role": "assistant", "content": turn_text}]))
 ```
 
-来源：[server.py:6203](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/server.py:6203>)；真实源码连续节选，第 6203–6208 行。
+来源：[server.py:6203](<../../server.py#L6203>)；真实源码连续节选，第 6203–6208 行。
 
 ```python
                 # Keep an exact, topic-scoped copy before replacing long output with a reference.
@@ -306,7 +306,7 @@ def _chat_json(self, status, payload):
                 tool_results.append((tc, result_json))
 ```
 
-来源：[server.py:6373](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/server.py:6373>)；真实源码连续节选，第 6373–6382 行。
+来源：[server.py:6373](<../../server.py#L6373>)；真实源码连续节选，第 6373–6382 行。
 
 ```python
         self._chat_json(200, {
@@ -327,7 +327,7 @@ def _chat_json(self, status, payload):
 
 装饰器在工具模块被 import 时把名称、描述、schema 与 callable 放入注册表。execute_tool 先统一调用含义，再由 _checked_execute 执行公共模式/角色/请求权限/阶段/搜索限制与参数检查，路由到普通函数或 MCP，最终只观察一次。详细不变量见 [执行编排设计审查](../ORCHESTRATION-AUDIT-2026-10-17.md)。
 
-来源：[tools/registry.py:13](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/tools/registry.py:13>)；完整函数 `register_tool`（不含外围 import/装饰器）。
+来源：[tools/registry.py:13](<../../tools/registry.py#L13>)；完整函数 `register_tool`（不含外围 import/装饰器）。
 
 ```python
 def register_tool(name, description, parameters=None, label=None):
@@ -356,7 +356,7 @@ def register_tool(name, description, parameters=None, label=None):
     return decorator
 ```
 
-来源：[tools/registry.py:302](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/tools/registry.py:302>)；完整函数 `execute_tool`（不含外围 import/装饰器）。
+来源：[tools/registry.py:302](<../../tools/registry.py#L302>)；完整函数 `execute_tool`（不含外围 import/装饰器）。
 
 ```python
 def execute_tool(name, args):
@@ -389,7 +389,7 @@ server 显式 import 具体工具模块；只 import tools 包不代表全部工
 
 personal_memory 先从线程绑定取当前 topic，然后将模型给出的 evidence 与本轮真实用户原文做连续子串比较。持久化工具不允许模型任意传入一个别的话题 ID。
 
-来源：[tools/personal_tools.py:8](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/tools/personal_tools.py:8>)；完整函数 `require_topic`（不含外围 import/装饰器）。
+来源：[tools/personal_tools.py:8](<../../tools/personal_tools.py#L8>)；完整函数 `require_topic`（不含外围 import/装饰器）。
 
 ```python
 def require_topic():
@@ -398,7 +398,7 @@ def require_topic():
     return get_current_topic()
 ```
 
-来源：[tools/personal_tools.py:23](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/tools/personal_tools.py:23>)；完整函数 `personal_memory`（不含外围 import/装饰器）。
+来源：[tools/personal_tools.py:23](<../../tools/personal_tools.py#L23>)；完整函数 `personal_memory`（不含外围 import/装饰器）。
 
 ```python
 def personal_memory(action, key="", content="", kind="preference", scope="auto", evidence="", memory_id="", expected_version=None, category="uncertain"):
@@ -430,7 +430,7 @@ def personal_memory(action, key="", content="", kind="preference", scope="auto",
 
 `put_memory` 对 key 做 NFKC 规范化和 casefold；scope 解析到 global 或当前项目 ID。数据库内读取旧版本、校验 expected_version、写当前行和历史快照，保证这两份数据一同提交。
 
-来源：[personal/store.py:136](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/personal/store.py:136>)；完整函数 `PersonalStore.put_memory`（不含外围 import/装饰器）。
+来源：[personal/store.py:136](<../../personal/store.py#L136>)；完整函数 `PersonalStore.put_memory`（不含外围 import/装饰器）。
 
 ```python
 def put_memory(self, topic_id, key, content, kind="preference", scope="agent", evidence="", expected_version=None):
@@ -446,7 +446,7 @@ def put_memory(self, topic_id, key, content, kind="preference", scope="agent", e
 
 `save_project` 先读当前项目组装字段，再进入 BEGIN IMMEDIATE。事务内重新检查 topic 绑定以及服务器最新 revision，避免读取之后另一个请求变更绑定或进度，导致写入错误项目或覆盖新版本。
 
-来源：[personal/store.py:83](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/personal/store.py:83>)；完整函数 `PersonalStore.save_project`（不含外围 import/装饰器）。
+来源：[personal/store.py:83](<../../personal/store.py#L83>)；完整函数 `PersonalStore.save_project`（不含外围 import/装饰器）。
 
 ```python
 def save_project(self, topic_id, title=None, goal=None, phase=None, next_step=None, status=None, expected_revision=None):
@@ -489,7 +489,7 @@ def save_project(self, topic_id, title=None, goal=None, phase=None, next_step=No
 
 `refresh_context` 输入已有系统提示、PersonalStore、topic_id 和可选的本请求角色配置快照，返回新系统提示。`context_payload` 读取最新状态，`resolve_memories` 按项目 > 角色 > 公共解决同 key 冲突，再限制记忆体积。MARKER 之后的旧状态整体替换。
 
-来源：[personal/context.py:75](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/personal/context.py:75>)；完整函数 `refresh_context`（不含外围 import/装饰器）。
+来源：[personal/context.py:75](<../../personal/context.py#L75>)；完整函数 `refresh_context`（不含外围 import/装饰器）。
 
 ```python
 def refresh_context(system, personal, topic_id, *, agent=None, execution=None):
@@ -505,7 +505,7 @@ def refresh_context(system, personal, topic_id, *, agent=None, execution=None):
 
 `reason` 检查时间、次数、剩余 Token；begin 在调用前先累计次数和估算输入；record 只补实际输入超过估算的差额，再计输出。保守估计不会因实际输入较小而退款。
 
-来源：[personal/budget.py:35](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/personal/budget.py:35>)；完整函数 `ChatBudget.reason`（不含外围 import/装饰器）。
+来源：[personal/budget.py:35](<../../personal/budget.py#L35>)；完整函数 `ChatBudget.reason`（不含外围 import/装饰器）。
 
 ```python
 def reason(self, next_input=0):
@@ -518,7 +518,7 @@ def reason(self, next_input=0):
     return ""
 ```
 
-来源：[personal/budget.py:44](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/personal/budget.py:44>)；完整函数 `ChatBudget.begin`（不含外围 import/装饰器）。
+来源：[personal/budget.py:44](<../../personal/budget.py#L44>)；完整函数 `ChatBudget.begin`（不含外围 import/装饰器）。
 
 ```python
 def begin(self, next_input, max_output):
@@ -531,7 +531,7 @@ def begin(self, next_input, max_output):
     return max(1, min(max_output, self.max_tokens - self.tokens))
 ```
 
-来源：[personal/budget.py:53](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/personal/budget.py:53>)；完整函数 `ChatBudget.record`（不含外围 import/装饰器）。
+来源：[personal/budget.py:53](<../../personal/budget.py#L53>)；完整函数 `ChatBudget.record`（不含外围 import/装饰器）。
 
 ```python
 def record(self, estimated_input, usage, estimated_output=0):
@@ -552,7 +552,7 @@ def record(self, estimated_input, usage, estimated_output=0):
 
 archive_result 接受工具结果字符串；超过 4000 字符就写入 lab_outputs，返回 ref、长度、1100 字符预览。restore_output 固定使用 chat:topic_id 归属并按 2400 字符分页。
 
-来源：[personal/context.py:82](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/personal/context.py:82>)；完整函数 `archive_result`（不含外围 import/装饰器）。
+来源：[personal/context.py:82](<../../personal/context.py#L82>)；完整函数 `archive_result`（不含外围 import/装饰器）。
 
 ```python
 def archive_result(personal, topic_id, call_id, name, content):
@@ -585,7 +585,7 @@ def archive_result(personal, topic_id, call_id, name, content):
     return json.dumps(summary, ensure_ascii=False)
 ```
 
-来源：[personal/context.py:112](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/personal/context.py:112>)；完整函数 `restore_output`（不含外围 import/装饰器）。
+来源：[personal/context.py:112](<../../personal/context.py#L112>)；完整函数 `restore_output`（不含外围 import/装饰器）。
 
 ```python
 def restore_output(personal, topic_id, ref, offset=0):
@@ -598,7 +598,7 @@ def restore_output(personal, topic_id, ref, offset=0):
 
 `upsert_source` 检查正文与名称、计算 SHA256、切片，再以来源 ID 锁定版本更新。相同正文只更新名称/origin；变化时新建 lab_versions、旧 memory 标 stale，并为新叶片定位精确原文偏移。
 
-来源：[research/store.py:114](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/store.py:114>)；完整函数 `Store.upsert_source`（不含外围 import/装饰器）。
+来源：[research/store.py:114](<../../research/store.py#L114>)；完整函数 `Store.upsert_source`（不含外围 import/装饰器）。
 
 ```python
 def upsert_source(self, name, content, source_id=None, origin=""):
@@ -640,7 +640,7 @@ def upsert_source(self, name, content, source_id=None, origin=""):
             "changed": True, "chunks": len(pieces), "invalidated_tasks": affected}
 ```
 
-来源：[research/store.py:152](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/store.py:152>)；完整函数 `Store._invalidate`（不含外围 import/装饰器）。
+来源：[research/store.py:152](<../../research/store.py#L152>)；完整函数 `Store._invalidate`（不含外围 import/装饰器）。
 
 ```python
 def _invalidate(self, conn, source_id):
@@ -664,7 +664,7 @@ def _invalidate(self, conn, source_id):
 
 `ensure_summaries` 对每个版本按需生成树，每 4 个节点聚成一组，拼接子节点摘要并截到 900 字符，直到只剩根。叶片概述由 excerpt 选前几句生成；这一过程不调用 LLM。
 
-来源：[research/store.py:175](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/store.py:175>)；完整函数 `Store.ensure_summaries`（不含外围 import/装饰器）。
+来源：[research/store.py:175](<../../research/store.py#L175>)；完整函数 `Store.ensure_summaries`（不含外围 import/装饰器）。
 
 ```python
 def ensure_summaries(self, source_id):
@@ -703,7 +703,7 @@ children 保留原始 ID，可逐层打开。当前检索排序主要针对叶�
 
 `retrieve` 只读选中来源的当前有效版本。adaptive/rag 对叶片按 BM25 排序，分词包含英文词和中文双字词；adaptive 返回概述，rag 返回原文。window 从靠后的片段取原文；summary 取顺序概述，二者都受字符额度限制。
 
-来源：[research/store.py:20](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/store.py:20>)；完整函数 `terms`（不含外围 import/装饰器）。
+来源：[research/store.py:20](<../../research/store.py#L20>)；完整函数 `terms`（不含外围 import/装饰器）。
 
 ```python
 def terms(text):
@@ -717,7 +717,7 @@ def terms(text):
     return result
 ```
 
-来源：[research/store.py:227](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/store.py:227>)；完整函数 `Store.retrieve`（不含外围 import/装饰器）。
+来源：[research/store.py:227](<../../research/store.py#L227>)；完整函数 `Store.retrieve`（不含外围 import/装饰器）。
 
 ```python
 def retrieve(self, query, source_ids, mode="adaptive", limit=6, char_budget=10000):
@@ -771,7 +771,7 @@ def retrieve(self, query, source_ids, mode="adaptive", limit=6, char_budget=1000
 
 `ResearchService.resume` 在锁内判断 active；同任务已在途直接返回 already_running；最多容纳 6 个在途任务，线程池实际同时执行 2 个。execute 的 finally 负责释放 active，提交线程池失败也要清理。
 
-来源：[research/engine.py:327](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/engine.py:327>)；完整函数 `ResearchService.resume`（不含外围 import/装饰器）。
+来源：[research/engine.py:327](<../../research/engine.py#L327>)；完整函数 `ResearchService.resume`（不含外围 import/装饰器）。
 
 ```python
 def resume(self, task_id):
@@ -810,7 +810,7 @@ active 保存在进程内，任务/节点检查点在数据库。重新启动先
 
 `_plan` 让模型返回 1–3 步，依赖只接受指向已创建步骤的编号，最后提交 root_node_id 作为完整规划标记；中途退出只留下部分节点时会重建。DAG.get_runnable_nodes 再验证每个依赖实际存在且已完成。
 
-来源：[research/engine.py:65](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/engine.py:65>)；完整函数 `ResearchEngine._plan`（不含外围 import/装饰器）。
+来源：[research/engine.py:65](<../../research/engine.py#L65>)；完整函数 `ResearchEngine._plan`（不含外围 import/装饰器）。
 
 ```python
 def _plan(self, task, dag, budget):
@@ -845,7 +845,7 @@ def _plan(self, task, dag, budget):
     self.store.event(task["id"], "plan_ready", nodes=dag.get_nodes())
 ```
 
-来源：[task/dag.py:532](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/task/dag.py:532>)；完整函数 `DAG.get_runnable_nodes`（不含外围 import/装饰器）。
+来源：[task/dag.py:532](<../../task/dag.py#L532>)；完整函数 `DAG.get_runnable_nodes`（不含外围 import/装饰器）。
 
 ```python
 def get_runnable_nodes(self):
@@ -881,7 +881,7 @@ def get_runnable_nodes(self):
 
 下面是完整 `_node`。前半段取初始材料并记录来源依赖；循环最多 5 次，只有 adaptive 获得 search/read 工具，其他策略仍可恢复已归档输出。没有 tool_calls 时验证 JSON 结果，成功才把节点标 done。
 
-来源：[research/engine.py:115](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/engine.py:115>)；完整函数 `ResearchEngine._node`（不含外围 import/装饰器）。
+来源：[research/engine.py:115](<../../research/engine.py#L115>)；完整函数 `ResearchEngine._node`（不含外围 import/装饰器）。
 
 ```python
 def _node(self, task, node, dag, budget, settings, feedback=""):
@@ -967,7 +967,7 @@ result.findings 还会经过后续证据审核：节点 done 只表示节点产�
 
 `ModelClient.complete` 为规划、节点、总结和审阅共用同一个 Budget。它验证配置协议、设置输出额度和请求超时，最多重试一次瞬态故障；成功后再次检查取消事件，取消后的模型结果不交给节点提交。
 
-来源：[research/model.py:81](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/model.py:81>)；完整函数 `ModelClient.complete`（不含外围 import/装饰器）。
+来源：[research/model.py:81](<../../research/model.py#L81>)；完整函数 `ModelClient.complete`（不含外围 import/装饰器）。
 
 ```python
 def complete(self, messages, budget, tools=None, json_output=False, max_tokens=2500):
@@ -1072,7 +1072,7 @@ def complete(self, messages, budget, tools=None, json_output=False, max_tokens=2
 
 append 先写完整结果再加 tool 消息。compact 只改较早工具消息的 content，不改变 tool_call_id；prepare 若仍过大，在 assistant 轮次边界切分，保留原 system/user 和最近完整组，并最多调用模型总结两次。
 
-来源：[research/context.py:13](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/context.py:13>)；完整函数 `ToolHistory.append`（不含外围 import/装饰器）。
+来源：[research/context.py:13](<../../research/context.py#L13>)；完整函数 `ToolHistory.append`（不含外围 import/装饰器）。
 
 ```python
 def append(self, messages, tool_call_id, name, result):
@@ -1083,7 +1083,7 @@ def append(self, messages, tool_call_id, name, result):
     return ref
 ```
 
-来源：[research/context.py:27](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/context.py:27>)；完整函数 `ToolHistory.compact`（不含外围 import/装饰器）。
+来源：[research/context.py:27](<../../research/context.py#L27>)；完整函数 `ToolHistory.compact`（不含外围 import/装饰器）。
 
 ```python
 def compact(self, messages, keep_recent=None):
@@ -1102,7 +1102,7 @@ def compact(self, messages, keep_recent=None):
     return messages
 ```
 
-来源：[research/context.py:42](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/context.py:42>)；完整函数 `ToolHistory.prepare`（不含外围 import/装饰器）。
+来源：[research/context.py:42](<../../research/context.py#L42>)；完整函数 `ToolHistory.prepare`（不含外围 import/装饰器）。
 
 ```python
 def prepare(self, messages, model, budget):
@@ -1131,7 +1131,7 @@ def prepare(self, messages, model, budget):
 
 locate_quote 先精确匹配，失败才去空白匹配，并用 positions 映射回原字符串。verify_claims 只接受所选来源当前版本的叶片；合格引文连同周围约 300 字交给同模型审核，错误引文不能靠模型判 supported 洗白。
 
-来源：[research/evidence.py:7](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/evidence.py:7>)；完整函数 `locate_quote`（不含外围 import/装饰器）。
+来源：[research/evidence.py:7](<../../research/evidence.py#L7>)；完整函数 `locate_quote`（不含外围 import/装饰器）。
 
 ```python
 def locate_quote(content, quote):
@@ -1149,7 +1149,7 @@ def locate_quote(content, quote):
     return positions[start], positions[start + len(needle) - 1] + 1
 ```
 
-来源：[research/evidence.py:22](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/evidence.py:22>)；完整函数 `verify_claims`（不含外围 import/装饰器）。
+来源：[research/evidence.py:22](<../../research/evidence.py#L22>)；完整函数 `verify_claims`（不含外围 import/装饰器）。
 
 ```python
 def verify_claims(store, task, findings, model, budget):
@@ -1208,7 +1208,7 @@ def verify_claims(store, task, findings, model, budget):
 
 `changed_nodes` 从来源版本账本得到直接受影响节点；`_resume_nodes` 反复加入依赖这些节点的后继，直到集合不再变大。stale 却缺少可定位依赖时保守地全部重跑。
 
-来源：[research/store.py:393](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/store.py:393>)；完整函数 `Store.changed_nodes`（不含外围 import/装饰器）。
+来源：[research/store.py:393](<../../research/store.py#L393>)；完整函数 `Store.changed_nodes`（不含外围 import/装饰器）。
 
 ```python
 def changed_nodes(self, task_id):
@@ -1218,7 +1218,7 @@ def changed_nodes(self, task_id):
             "WHERE n.task_id=? AND (n.version!=s.version OR s.status!='active')", (task_id,))}
 ```
 
-来源：[research/engine.py:96](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/engine.py:96>)；完整函数 `ResearchEngine._resume_nodes`（不含外围 import/装饰器）。
+来源：[research/engine.py:96](<../../research/engine.py#L96>)；完整函数 `ResearchEngine._resume_nodes`（不含外围 import/装饰器）。
 
 ```python
 def _resume_nodes(self, task, dag):
@@ -1247,7 +1247,7 @@ def _resume_nodes(self, task, dag):
 
 `finish_task` 在 BEGIN IMMEDIATE 内读当前来源版本，和本次执行的版本比较。如果完成期间发生变化，将 done 降为 partial 并保存 stale；没有新报告时还比较旧报告版本，避免一次失败恢复把旧 stale 清掉。
 
-来源：[research/store.py:334](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/research/store.py:334>)；完整函数 `Store.finish_task`（不含外围 import/装饰器）。
+来源：[research/store.py:334](<../../research/store.py#L334>)；完整函数 `Store.finish_task`（不含外围 import/装饰器）。
 
 ```python
 def finish_task(self, task_id, versions, status, error, metrics, report=None):
@@ -1283,7 +1283,7 @@ def finish_task(self, task_id, versions, status, error, metrics, report=None):
 
 `research_task` 从线程上下文确定会话，start 创建后台任务后调用 link_research；status/resume/cancel 则先 require_research 校验当前会话/项目归属。返回 URL 只是页面入口，真正联动来自数据库关联。
 
-来源：[tools/research_tools.py:52](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/tools/research_tools.py:52>)；完整函数 `research_task`（不含外围 import/装饰器）。
+来源：[tools/research_tools.py:52](<../../tools/research_tools.py#L52>)；完整函数 `research_task`（不含外围 import/装饰器）。
 
 ```python
 def research_task(question="", action="start", task_id="", source_ids=None):
@@ -1318,7 +1318,7 @@ def research_task(question="", action="start", task_id="", source_ids=None):
 
 `apply_focus_filter` 默认 level=15 全保留；其他阈值保留权重不低于 threshold 的块，自定义名单优先。pressure_focus_level 遇到显式/自定义设置不自动修改，其余情况下朝更严格方向变化。
 
-来源：[context_focus.py:42](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/context_focus.py:42>)；完整函数 `apply_focus_filter`（不含外围 import/装饰器）。
+来源：[context_focus.py:42](<../../context_focus.py#L42>)；完整函数 `apply_focus_filter`（不含外围 import/装饰器）。
 
 ```python
 def apply_focus_filter(
@@ -1340,7 +1340,7 @@ def apply_focus_filter(
     return kept, removed
 ```
 
-来源：[context_focus.py:61](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/context_focus.py:61>)；完整函数 `pressure_focus_level`（不含外围 import/装饰器）。
+来源：[context_focus.py:61](<../../context_focus.py#L61>)；完整函数 `pressure_focus_level`（不含外围 import/装饰器）。
 
 ```python
 def pressure_focus_level(
@@ -1362,7 +1362,7 @@ def pressure_focus_level(
 
 `FileCrystalStore.propagate_stale_upward` 沿 crystal_parent_id 向上标 stale，visited 防止错误结构里的循环。它是原文件记忆的更新机制，不是 research.Store 的来源版本表。
 
-来源：[memory/file_crystal_store.py:1066](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/memory/file_crystal_store.py:1066>)；完整函数 `FileCrystalStore.propagate_stale_upward`（不含外围 import/装饰器）。
+来源：[memory/file_crystal_store.py:1066](<../../memory/file_crystal_store.py#L1066>)；完整函数 `FileCrystalStore.propagate_stale_upward`（不含外围 import/装饰器）。
 
 ```python
 def propagate_stale_upward(self, crystal_id: str):
@@ -1400,7 +1400,7 @@ def propagate_stale_upward(self, crystal_id: str):
 
 `_observe` 把顺序约束转成分数间隔；违反间隔时沿 vb-va 更新权重，并记录每次观察事件。compare 同时检查关系图可达性与学习分数，未知、成环、未收敛时明确拒答。
 
-来源：[tools/order_memory_core.py:137](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/tools/order_memory_core.py:137>)；完整函数 `OrderMemory._observe`（不含外围 import/装饰器）。
+来源：[tools/order_memory_core.py:137](<../../tools/order_memory_core.py#L137>)；完整函数 `OrderMemory._observe`（不含外围 import/装饰器）。
 
 ```python
 def _observe(self, a, b, force):
@@ -1428,7 +1428,7 @@ def _observe(self, a, b, force):
             "status": "conflict" if conflict else "observed"}
 ```
 
-来源：[tools/order_memory_core.py:164](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/tools/order_memory_core.py:164>)；完整函数 `OrderMemory.compare`（不含外围 import/装饰器）。
+来源：[tools/order_memory_core.py:164](<../../tools/order_memory_core.py#L164>)；完整函数 `OrderMemory.compare`（不含外围 import/装饰器）。
 
 ```python
 def compare(self, a: str, b: str) -> dict:

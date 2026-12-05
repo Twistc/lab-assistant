@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from intelligence.text_requirements import parsed_requirements
+from intelligence.text_requirements import NUM, integer, parsed_requirements
 
 TEXT_TYPES = {'.docx', '.txt', '.md'}
 DOCUMENT_TYPES = TEXT_TYPES | {'.pdf', '.xlsx', '.csv', '.pptx'}
@@ -54,18 +54,32 @@ def explicit_title(text):
     return (match[1] or match[2]).strip() if match else ''
 
 
+def explicit_columns(text):
+    # A single explicitly enumerated header. Per-sheet schemas belong in
+    # delivery_check; guessing which sheets share headers creates false failures.
+    lists = re.findall(r'(?:表头|列名)\s*(?:分别)?(?:改为|改成|为|是|包括|包含|[：:])\s*[：:]?\s*([^，,。；;！!？?\n]+)', text)
+    if len(lists) != 1 or '、' not in lists[0] or re.search(r'工作表|多张表|[两二三四五\d]+[个张]表', text):
+        return []
+    names = [part.strip(' “”，\'"《》') for part in lists[0].split('、')]
+    return names if len(names) <= 50 and all(re.fullmatch(r'[\w /（）()-]{1,30}', n) for n in names) else []
+
+
 class Requirements:
     def __init__(self, text):
         self.source = text
         self.hard, self.goals = parsed_requirements(text)
         self.title = explicit_title(text)
+        self.columns = explicit_columns(text)
         length_request = bool(self.hard or self.goals)
         written_assignment = bool(re.search(r'作业|论文', text)) and length_request
         mentioned = (bool(re.search(r'文档|报告|文章|作文|短文|计划书|规划书|写.{0,4}篇|字数|word|\.docx\b', text, re.I))
                      or bool(self.title and length_request) or written_assignment)
         explanatory = bool(re.search(r'^(?:请问|请你解释|请告诉我|我想知道)?\s*(?:word\s*(?:是什么|怎么|如何)|如何|怎么|为什么|什么是|what is|how to)', text, re.I))
         action = bool(re.search(r'写|生成|制作|导出|整理|修改|修订|完成|交付|做.{0,3}(?:份|篇)|帮我|给我', text))
+        self.workbook = bool(re.search(r'(?:创建|新建|设计|制作|生成|建立|导出|做|给我|交付|create|make|generate|design|build)[^。！？\n，,]{0,36}(?:excel|xlsx|工作簿|电子表格)|(?:excel|xlsx|工作簿|电子表格)[^。！？\n，,]{0,16}(?:模板|template)', text, re.I)) and not explanatory
         self.document = mentioned and (action or bool(self.hard or self.title or self.goals)) and not explanatory
+        if self.workbook and not re.search(r'word|docx|\.md\b|正文|文章|文档|论文', text, re.I):
+            self.document = False
         self.planning_only = phase_request(text) == 'plan'
         self.format = '.docx' if re.search(r'word|docx', text, re.I) else None
         self.revised_fields = set()
@@ -90,10 +104,14 @@ class Requirements:
         if newer.format:
             self.format = newer.format
             changed = True
+        if newer.columns and (self.workbook or newer.workbook):
+            self.columns = newer.columns
+            changed = True
         if changed:
             self.source += '\n用户补充：' + text
             self.revision += 1
         self.document = self.document or newer.document
+        self.workbook = self.workbook or newer.workbook
         return changed
 
     def specs(self, artifacts):
@@ -136,18 +154,33 @@ class Requirements:
                 old['_policy'] = {**old['_policy'], 'advisory_fields': [k for k in old['_policy'].get('advisory_fields', []) if k not in self.hard and k != 'required_title']}
             else:
                 values[auto['path']] = auto
+        if self.workbook and not self.planning_only:
+            books = [a['name'] for a in artifacts if Path(a['name']).suffix.lower() == '.xlsx']
+            if not books:
+                gaps.append('原任务要求 Excel 工作簿，本轮尚无可交付的 .xlsx 文件。')
+            elif len(books) == 1:
+                spec = {'path': books[0], 'evidence': self.source}
+                old = values.get(books[0], {})
+                if self.columns and not old.get('sheets'):
+                    spec['columns'] = list(dict.fromkeys([*self.columns, *old.get('columns', [])]))
+                sample = re.search(rf'({NUM})\s*行[^。；，,\n]{{0,12}}(?:标注|标记|注明)(?:为|成)?[ “"「]*(?:示例|样例|模拟)', self.source)
+                if sample and 1 <= integer(sample[1]) <= 100000:
+                    spec['min_labeled_rows'] = max(integer(sample[1]), old.get('min_labeled_rows', 0))
+                if len(spec) > 2:
+                    automatic.append(spec)
+                    values[books[0]] = {**old, **spec}
         return list(values.values()), automatic, gaps
 
     def public(self):
-        return {'document': self.document, 'planning_only': self.planning_only, 'hard': self.hard, 'title': self.title, 'format': self.format, 'goals': self.goals, 'revision': self.revision}
+        return {'document': self.document, 'workbook': self.workbook, 'planning_only': self.planning_only, 'hard': self.hard, 'title': self.title, 'format': self.format, 'goals': self.goals, 'revision': self.revision}
 
     def snapshot(self):
-        return {**self.public(), 'revised_fields': sorted(self.revised_fields)}
+        return {**self.public(), 'columns': self.columns, 'revised_fields': sorted(self.revised_fields)}
 
     @classmethod
     def restore(cls, source, snapshot):
         result = cls(source)
-        for key in ('document', 'hard', 'title', 'format', 'goals', 'revision'):
+        for key in ('document', 'workbook', 'columns', 'hard', 'title', 'format', 'goals', 'revision'):
             if key in snapshot:
                 setattr(result, key, snapshot[key])
         result.revised_fields = set(snapshot.get('revised_fields', []))

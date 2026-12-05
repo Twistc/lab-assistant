@@ -1,5 +1,6 @@
 """Deliver files independently of a model's final prose, including budget stops."""
 import os
+import sqlite3
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -32,8 +33,11 @@ class TurnOutcome:
         self.workspace, self.topic_id = workspace, topic_id
         self.before = workspace_snapshot(workspace)
         self.last_error = ''
+        self.used_task_graph = False
 
     def record(self, name, result):
+        if name in {'create_task', 'start_node', 'complete_node', 'finish_task', 'dynamic_split', 'rework_subtree'}:
+            self.used_task_graph = True
         value = result.get('result', result) if isinstance(result, dict) else {}
         if not isinstance(value, dict):
             return
@@ -44,6 +48,22 @@ class TurnOutcome:
             self.last_error = name + '：' + str(error)[:400]
         elif name not in {'write_draft', 'update_task_brief', 'project_state'}:
             self.last_error = ''
+
+    def goal_state(self, policy):
+        if not self.used_task_graph and policy.signal != 'execute':
+            return None
+        from task.dag import DAG
+        try:
+            task_id, task = DAG.get_task_by_topic(self.topic_id)
+            if not task_id:
+                return None
+            nodes = DAG(task_id).get_nodes()
+            parents = {node['parent_id'] for node in nodes}
+            pending = [n['task'] for n in nodes if n['id'] not in parents and n['status'] != 'done']
+            return {'task_id': task_id, 'status': task['status'], 'pending_steps': pending[:10],
+                    'complete': task['status'] == 'done' and not pending}
+        except (OSError, ValueError, sqlite3.Error):
+            return {'status': 'unverified', 'pending_steps': [], 'complete': False}
 
     def artifacts(self):
         after = workspace_snapshot(self.workspace)
@@ -73,5 +93,7 @@ def append_artifacts(text, artifacts):
         if artifact['url'] in text:
             continue
         label = artifact['name'].replace('\\', '\\\\').replace('[', '\\[').replace(']', '\\]').replace('\n', ' ').replace('\r', ' ')
+        if artifact.get('delivery_status') == 'unverified_draft':
+            label += '（待核实草稿）'
         links.append('- [' + label + '](' + artifact['url'] + ')')
     return text + ('\n\n本轮文件：\n\n' + '\n'.join(links) if links else '')

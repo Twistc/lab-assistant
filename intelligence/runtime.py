@@ -12,9 +12,9 @@ from intelligence.store import Store
 from intelligence.contracts import ContractError
 from intelligence.verification import contract_spec, verify
 from intelligence.requirements import Requirements, TEXT_TYPES, phase_request
-from intelligence.search_quality import SearchProgress, PageProgress
+from intelligence.search_quality import SearchProgress, PageProgress, filter_leads, url_key
 from intelligence.web_sources import search_index
-from intelligence.evidence_review import EvidenceReview, needs_external_sources
+from intelligence.evidence_review import EvidenceReview, needs_external_sources, requests_web_sources
 from intelligence.document_edit import DocumentEdit
 
 _services = {}
@@ -23,7 +23,7 @@ _local = threading.local()
 
 # Simple document work needs a smaller tool manifest, while the discovery and
 # advanced-tool gateways keep the user's existing capabilities reachable.
-DOCUMENT_TOOLS = frozenset({'write_document', 'retitle_document', 'delivery_check', 'read_file', 'write_file', 'edit_file',
+DOCUMENT_TOOLS = frozenset({'write_document', 'write_workbook', 'retitle_document', 'delivery_check', 'read_file', 'write_file', 'edit_file',
     'run_python', 'bash', 'web_search', 'web_fetch', 'restore_tool_result', 'discover_tools',
     'execute_advanced_tool', 'ask_user', 'update_task_brief', 'delegate_task', 'research_task',
     'project_state', 'personal_memory', 'search_sources', 'read_source_evidence', 'read_evidence'})
@@ -158,6 +158,10 @@ class Turn:
         blocked = self.policy.before_tool(name, args)
         if blocked:
             return blocked
+        if name == 'write_document' or name in {'write_file', 'edit_file'} and Path(str(args.get('path', ''))).suffix.lower() in TEXT_TYPES:
+            gap = self.missing_web_source()
+            if gap:
+                return {'error': gap, 'code': 'source_required', 'executed': False}
         if self.config['quality']['enabled'] and name == 'web_search' and self.search_progress.stopped:
             blocked = self.search_progress.blocked()
             self.event('search_stopped', blocked)
@@ -166,11 +170,24 @@ class Turn:
             url = args.get('url', '')
             reason = ('搜索结果页不能代替文章原文，请读取搜索结果中的文章链接' if search_index(url) else
                       '本轮已经读取过此 URL，不再重复读取' if self.page_progress.duplicate(url) else
-                      '本轮网页读取已无进展或达到额度，停止猜测新地址；使用已获取资料，明确未核实的内容' if self.page_progress.stopped else '')
+                      '本轮网页读取已无进展或达到额度，停止猜测新地址；使用已获取资料，明确未核实的内容'
+                      if self.page_progress.stopped and url_key(url) not in self._unread_leads() else '')
             if reason:
                 self.event('fetch_stopped', {'reason': reason, **self.page_progress.public()})
                 return {'result': '抓取失败: ' + reason, 'source_lookup_blocked': True}
         return None
+
+    def missing_web_source(self):
+        if (self.config['quality']['enabled'] and self.requirements.document and not self.requirements.planning_only
+                and not self.document_edit.enabled and (requests_web_sources(self.text) or self.evidence_review.off_topic_only())
+                and not any(s.get('kind') == 'web_original' for s in self.evidence_review.sources.values())):
+            return '任务要求联网取证，尚未读到与原题相关的网页原文。请换一个可读取的来源；仍无原文时说明缺口。'
+        return ''
+
+    def _unread_leads(self):
+        if self.page_progress.calls >= self.page_progress.max_fetches:
+            return set()
+        return self.evidence_review.ledger.leads.keys() - self.page_progress.urls
 
     def request_tools(self, tools):
         from tools.execution import planning_allowed
@@ -178,6 +195,11 @@ class Turn:
             return tool.get('name', (tool.get('function') or {}).get('name', ''))
         if self.requirements.planning_only:
             tools = [t for t in tools if planning_allowed(tool_name(t))]
+        elif (self.requirements.workbook and not self.requirements.document and not self.evidence_review.requires_sources
+              and not re.search(r'脚本|编程|已有|现有|读取|附件|任务图|调试|\.csv\b|\b(?:code|script|DAG)\b', self.text, re.I)):
+            # Keep explicit steps and advanced tools reachable for compound workflows.
+            direct = {'write_workbook', 'delivery_check', 'read_file', 'ask_user', 'discover_tools', 'execute_advanced_tool'}
+            tools = [t for t in tools if tool_name(t) in direct or tool_name(t) in self.text]
         if self.config['quality']['enabled'] and self.compact_document:
             explicit = {tool_name(tool) for tool in tools if re.search(r'(?<!\w)' + re.escape(tool_name(tool)) + r'(?!\w)', self.text)}
             tools = [tool for tool in tools if tool_name(tool) in DOCUMENT_TOOLS | explicit or tool_name(tool).startswith('mcp_')]
@@ -186,7 +208,7 @@ class Turn:
                 self.tool_scope_recorded = True
         if self.config['quality']['enabled'] and self.search_progress.stopped:
             tools = [tool for tool in tools if tool_name(tool) != 'web_search']
-        if self.config['quality']['enabled'] and self.requirements.document and self.page_progress.stopped:
+        if self.config['quality']['enabled'] and self.requirements.document and self.page_progress.stopped and not self._unread_leads():
             tools = [tool for tool in tools if tool_name(tool) != 'web_fetch']
         return tools
 
@@ -265,7 +287,8 @@ class Turn:
         # Secret-bearing requests must not be copied to a new provider.
         if sensitive_input(self.text):
             result = {"status": "sensitive_input_skipped"}
-        elif self.config['jev']['enabled'] and self.decision['difficulty'] != 'uncertain':
+        elif self.config['jev']['enabled'] and (self.decision['difficulty'] != 'uncertain' or
+                self.requirements.workbook and not self.requirements.document and not self.evidence_review.requires_sources):
             result = {"status": "rules_sufficient", "decision": dict(self.decision)}
         else:
             result = decide(self.config["jev"], self.text, self.agent, budget, self.cancel,
@@ -314,6 +337,8 @@ class Turn:
                        '若原任务需要现实数据而资料不足，不要私自换成建议文章并宣布完成。可保留明确标为草稿的部分成果，说明缺失内容或询问是否接受调整范围。'
                        'repair 时修复反馈中的全部问题并重新生成实际文件；剩余审阅为 0 时停止新增修订，如实交付当前状态。'
                        '其他已授权工具仍可经 discover_tools/execute_advanced_tool 使用。') if self.compact_document else ''
+        if self.requirements.workbook:
+            instruction += '\n新建 Excel 优先调用 write_workbook，传 sheets、headers、rows，空模板 rows 传 []。成功且已满足用户要求后直接交付，服务端自动验收。部分编辑已有文件应保留其他内容。设计模板无需联网。'
         if self.requirements.planning_only:
             payload['workflow']['phase'] = 'plan'
             instruction = '\n【本轮阶段】用户要求先规划、等待确认。登记任务图后报告规划结果；本轮不要求生成最终文件，不提前执行节点。'
@@ -347,6 +372,10 @@ class Turn:
     def tool_result(self, result, name='', args=None):
         args = args or {}
         if self.config['quality']['enabled']:
+            if name == 'web_search':
+                value = result.get('result', result) if isinstance(result, dict) else None
+                if isinstance(value, dict) and self.requirements.document:
+                    filter_leads(self.text, value)
             source = self.evidence_review.observe(name, args, result)
             if source:
                 value = result.get('result', result) if isinstance(result, dict) else None
@@ -377,11 +406,11 @@ class Turn:
         result = decide(self.config['jev'], self.text, self.agent, self.chat_budget, self.cancel,
             generation_tokens=8000,
             questions={'relevance': {'relevant': '结果能直接帮助回答用户问题', 'irrelevant': '仅同名词或定义，与所问事项不相关', 'uncertain': '无法判断'}},
-            state={'query': value.get('query'), 'results': [{k:r.get(k) for k in ('title','snippet')} for r in value['uncertain_items'][:3]]})
+            state={'query': value.get('query'), 'results': [{k:r.get(k) for k in ('title','snippet')} for r in value['uncertain_items'][:1]]})
         self.event('quality_decision', {'stage': 'search', **result})
         choice = result.get('answers', {}).get('relevance', {})
         if choice.get('accepted') and choice.get('choice') == 'relevant':
-            value['items'] = value['uncertain_items'][:3]
+            value['items'] = [*value.get('items', []), value['uncertain_items'].pop(0)]
             value['status'] = 'ok'
             value['assessment'] = 'jev_relevance_only_not_fact_verification'
 
@@ -425,7 +454,12 @@ class Turn:
                 self._refresh_source_versions()
             declared = self.service.store.contracts(self.id)
             specs, automatic, gaps = self.requirements.merge(artifacts, declared)
+            source_gap = self.missing_web_source()
+            if source_gap:
+                gaps.append(source_gap)
             result = verify(self.workspace, artifacts, specs)
+            if source_gap:
+                result['source_gap'] = source_gap
             result['automatic_requirements'] = automatic
             result['coverage_gaps'] = gaps
             edit = self.document_edit.verify(self.workspace, [a['name'] for a in artifacts])

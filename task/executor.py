@@ -241,11 +241,9 @@ class TaskExecutor:
             slide_out(self.dag, self.wm, self.current_node_id, self.attention)
 
         # Slide in new
+        self.dag.set_status(node_id, "running")
         slide_in(self.dag, self.wm, node_id, self.memory_store, self.attention)
         self.current_node_id = node_id
-
-        # Mark node running
-        self.dag.set_status(node_id, "running")
         return self.attention.get_all_blocks_text()
 
     def record_issues(self, node_id, issues):
@@ -273,7 +271,7 @@ class TaskExecutor:
 
         q_count = self.wm.count_questions()
         has_blocker = self.wm.has_blocker()
-        no_progress = self.dag.get_runnable_nodes() is None or len(self.dag.get_runnable_nodes()) == 0
+        no_progress = not self.dag.get_runnable_nodes()
 
         if has_blocker or q_count >= ROUNDTRIP_QUESTION_THRESHOLD or no_progress:
             self._roundtrip_pending = True
@@ -422,12 +420,13 @@ class TaskExecutor:
         return not runnable
 
     def is_complete(self) -> bool:
-        """Check if the task is complete (all nodes done/failed/split)."""
+        """Aggregate nodes close in complete_task after actual work is done."""
         all_nodes = self.dag.get_nodes()
         if not all_nodes:
             return False
-        from .dag import NodeStatus
-        return all(n["status"] in NodeStatus.FINAL for n in all_nodes)
+        parents = {n['parent_id'] for n in all_nodes}
+        return all(n['status'] == 'done' for n in all_nodes if n['id'] not in parents) and not any(
+            n['status'] in {'blocked', 'failed'} for n in all_nodes)
 
     def set_memory_store(self, memory_store):
         """Set or update the memory store reference."""
@@ -538,23 +537,12 @@ class TaskExecutor:
             # 检查动态拆分
             sub_tasks = self.extract_sub_tasks(output)
             if sub_tasks:
-                try:
-                    self.dag.set_status(node["id"], "split")
-                except ValueError:
-                    pass
-                from .planner import dynamic_split
-                split_result = dynamic_split(node, sub_tasks, llm_prompt_fn)
-                for child_node in split_result.get("nodes", []):
-                    self.dag.insert_node(parent_id=node["id"], task_text=child_node["task"])
-                for edge in split_result.get("edges", []):
-                    self.dag.create_edge(edge["source"], edge["target"], edge.get("edge_type", "flow"))
-                trace.append({"step": step, "action": "split", "node": node["id"], "children": len(sub_tasks)})
-
-            # 更新节点状态
-            try:
+                children = self.dag.split_node(node["id"], [
+                    {"id": f"sub_{i}", "task": task, "dependencies": [f"sub_{i-1}"] if i else []}
+                    for i, task in enumerate(sub_tasks[:5])])
+                trace.append({"step": step, "action": "split", "node": node["id"], "children": len(children)})
+            elif self.dag.get_node(node['id'])['status'] == 'running':
                 self.dag.set_status(node["id"], "done", result=parsed.get("result", output))
-            except ValueError:
-                pass
 
             # ⑤ 检查: 触发往返求解
             if parsed.get("trigger_roundtrip") or self.check_roundtrip():

@@ -151,12 +151,14 @@ def verify_file(workspace, name, spec=None):
                 if missing:
                     errors.append("缺少工作表：" + "、".join(sorted(missing)))
                 selected = spec.get("sheets") or [wb.sheetnames[0]]
-                cell_count = 0
+                cell_count = labeled_rows = 0
+                label = re.compile(r'示例|样例|模拟|虚构|\b(?:example|sample|fictional)\b', re.I)
                 for ws in wb.worksheets:
                     if (ws.max_row or 0) * (ws.max_column or 0) > MAX_CELLS:
                         raise CheckLimit("工作表超过单次验收的单元格上限")
                     headers, rows = [], 0
-                    for i, row in enumerate(ws.iter_rows(values_only=True)):
+                    for i, cells in enumerate(ws.iter_rows()):
+                        row = [cell.value for cell in cells]
                         cell_count += len(row)
                         if cell_count > MAX_CELLS:
                             raise CheckLimit("工作簿超过单次验收的单元格上限")
@@ -164,10 +166,15 @@ def verify_file(workspace, name, spec=None):
                             headers = row
                         elif any(v is not None for v in row):
                             rows += 1
-                        if any(isinstance(v, str) and v.startswith("=") and "#REF!" in v for v in row):
+                            if spec.get('min_labeled_rows') and (not spec.get('sheets') or ws.title in selected):
+                                if label.search(ws.title) or any(isinstance(v, str) and label.search(v) for v in row):
+                                    labeled_rows += 1
+                        if any(c.data_type == 'f' and '#REF!' in str(c.value).upper() for c in cells):
                             errors.append(ws.title + " 存在 #REF! 公式引用")
                     if ws.title in selected:
                         check_table(headers, rows, spec, errors, ws.title + "：")
+                if labeled_rows < spec.get('min_labeled_rows', 0):
+                    errors.append(f"要求至少 {spec['min_labeled_rows']} 行在表内标注为示例，实际识别到 {labeled_rows} 行")
                 for rule in spec.get("ranges", []):
                     if rule["sheet"] not in wb.sheetnames:
                         errors.append("数值区域所在工作表不存在")

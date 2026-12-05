@@ -9,7 +9,7 @@ Hermes-style lessons applied (no paid APIs):
 import base64, copy, json, re, threading, time, urllib.request, urllib.parse
 import xml.etree.ElementTree as ET
 from concurrent.futures import Future, TimeoutError as FutureTimeout
-from intelligence.search_quality import clean, assess
+from intelligence.search_quality import clean, assess, filter_leads
 from intelligence.web_sources import access_challenge
 from .registry import register_tool
 from . import search_providers
@@ -130,7 +130,8 @@ def _extract_generic(html: str, n: int) -> list:
 # Each engine: dict(build=url_builder, extract=list of (extractor, label) tried in order)
 
 def _url_bing(q: str, n: int) -> str:
-    return f"https://www.bing.com/search?q={urllib.parse.quote(q)}&count={n}"
+    market = 'zh-CN' if re.search(r'[\u3400-\u9fff]', q) else 'en-US'
+    return f"https://www.bing.com/search?q={urllib.parse.quote(q)}&count={n}&mkt={market}"
 
 def _url_ddg(q: str, n: int) -> str:
     return f"https://html.duckduckgo.com/html/?q={urllib.parse.quote(q)}"
@@ -178,7 +179,7 @@ _ENGINES = {
             "extract": [(_extract_ddg, "ddg")]},
     "ddg-lite": {"build": _url_ddg_lite,
                  "extract": [(_extract_ddg_lite, "ddg-lite")]},
-    "bing-rss": {"build": lambda q, n: _url_bing(q, n) + '&format=rss&mkt=zh-CN',
+    "bing-rss": {"build": lambda q, n: _url_bing(q, n) + '&format=rss',
                  "extract": [(_extract_rss, 'rss')]},
     'sogou': {'build': lambda q, n: 'https://www.sogou.com/web?query='+urllib.parse.quote(q),
               'extract': [(_extract_sogou, 'sogou')]},
@@ -294,7 +295,7 @@ def _snap_results(n: int) -> int:
     }
 )
 def web_search(query: str, max_results: int = 5):
-    """Return relevant items and engine diagnostics; uncertain results stay separate."""
+    """Return article leads and per-engine diagnostics."""
     if not isinstance(query, str) or not query.strip() or len(query) > 1000:
         return {'status': 'invalid_query', 'items': [], 'error': '搜索词须为 1 到 1000 字符'}
     n = _snap_results(max_results)
@@ -305,7 +306,18 @@ def web_search(query: str, max_results: int = 5):
         config = {'provider': 'builtin', 'fallback': True}
         config_error = 'invalid_search_config'
     config_id = search_providers.identity(config)
-    key = config_id + ':' + _cache_key(query, n)
+    from tools.execution_policy import current
+    policy = current()
+    task = policy.text if policy and policy.requirements.document else ''
+    from intelligence.runtime import current as current_turn
+    turn = current_turn()
+    search_query = query
+    if turn and task and 'site:' not in query.lower():
+        failed_hosts = {urllib.parse.urlsplit(f['url']).hostname for f in turn.evidence_review.ledger.failures
+                        if f['status'] in {'unavailable', 'access_challenge'}}
+        for host in sorted(h for h in failed_hosts if h and re.fullmatch(r'[a-zA-Z0-9.-]+', h))[:3]:
+            search_query += ' -site:' + host
+    key = config_id + ':' + _cache_key(search_query + '\n' + task if task else search_query, n)
 
     hit = _cache_get(key)
     if hit is not None:
@@ -328,12 +340,14 @@ def web_search(query: str, max_results: int = 5):
                 tried.append({'engine': engine, 'status': 'cooldown', 'retry_after_seconds': cooldown, 'result_count': 0})
                 continue
             if engine == config['provider'] and engine != 'builtin':
-                results, reason = search_providers.search(config, query, n, min(6, remaining))
+                results, reason = search_providers.search(config, search_query, n, min(6, remaining))
             else:
-                results, reason = _search_one(engine, query, n, timeout=min(TIMEOUT, remaining))
+                results, reason = _search_one(engine, search_query, n, timeout=min(TIMEOUT, remaining))
             if reason:
                 _cooldown(health_key, reason)
-            judged = assess(query, results or [])
+            candidates = results or []
+            judged = assess(query, candidates)
+            filter_leads(task, judged)
             tried.append({'engine': engine, 'status': judged['status'] if results else 'fetch_or_parse_failed',
                           'reason': reason, 'result_count': len(results or []), 'rejected_count': judged['rejected_count']})
             if judged['items']:

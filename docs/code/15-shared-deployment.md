@@ -47,7 +47,7 @@
 ## 服务器结构与维护
 
 ```text
-HTTPS lxydev.cc
+HTTPS deployment.example.com
   Nginx :443（证书、限流、长请求代理）
     → 127.0.0.1:9890（单进程 ThreadingHTTPServer）
       → 聊天 / 两个后台协作线程 / 研究线程池
@@ -76,7 +76,7 @@ systemctl status certbot.timer
 ## 验证与已知边界
 
 - `tests/test_public_access.py`：管理 API、请求长度、跨域、路径穿越、符号链接、上传下载、附件校验、嵌套工具、并发日额度和本机模式。
-- `scripts/smoke_shared.py`：真实 HTTP 与 Edge，验证首次访问、完成标记、手动重开、头像、上传下载、角色入口、研究导航、手机布局及 JS 错误；`--url https://lxydev.cc` 检查部署站点，不自动创建聊天或消耗模型额度。
+- `scripts/smoke_shared.py`：真实 HTTP 与 Edge，验证首次访问、完成标记、手动重开、头像、上传下载、角色入口、研究导航、手机布局及 JS 错误；`--url https://deployment.example.com` 检查部署站点，不自动创建聊天或消耗模型额度。
 - `scripts/smoke_collaboration.py` 可在 `LAB_PUBLIC_MODE=1` 下覆盖共享版后台协作和消息竞态。
 - `scripts/smoke_chat_delivery.py` 覆盖重复问候、刷新、断线重试、其他客户端发送和切换对话。
 

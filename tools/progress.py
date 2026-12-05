@@ -6,7 +6,7 @@ from .execution import result_failed, result_value
 
 BOOKKEEPING = frozenset({'discover_tools', 'update_task_brief', 'write_draft',
                         'system_status', 'current_topic', 'list_tools', 'continue_task'})
-WRITES = frozenset({'write_file', 'edit_file', 'write_document', 'retitle_document', 'create_task',
+WRITES = frozenset({'write_file', 'edit_file', 'write_document', 'write_workbook', 'retitle_document', 'create_task',
                     'insert_dag_node', 'remove_dag_node', 'update_node_deps', 'complete_node', 'finish_task',
                     'start_node', 'delegate_task'})
 WRITE_ACTIONS = {'personal_memory': {'put', 'forget'}, 'project_state': {'create', 'attach', 'update'}}

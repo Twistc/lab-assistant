@@ -57,39 +57,6 @@ def get_tool_defs():
 #   再通过 execute_advanced_tool(name, args) 执行
 # - 预期省 60%+ 工具 schema token
 
-# 常驻工具集（始终暴露给 LLM，约 41 个高频核心工具）
-ALWAYS_ON_TOOLS = {
-    # 系统/执行
-    "bash", "list_tools", "system_status",
-    # Web
-    "web_search", "web_fetch",
-    "search_sources", "read_source_evidence", "read_evidence",
-    # 文件操作
-    "read_file", "write_file", "write_document", "retitle_document", "grep", "edit_file",
-    # 代码
-    "run_python",
-    # 任务核心
-    "current_topic", "create_task", "get_task_dag",
-    # 注意力等级（focus_tools 注册但此前未暴露，AI 无法调用）
-    "set_focus_level",
-    # 任务挂件（系统提示每轮引用，必须常驻，否则 AI 打转）
-    "update_task_brief", "write_draft",
-    # 记忆核心
-    "remember", "crystal_recall",
-    "personal_memory", "project_state", "research_task", "restore_tool_result", "delegate_task", "delivery_check", "experience_note",
-    # 上下文管理（工具输出 hint 频繁引用，必须常驻）
-    "organize_context", "expand_compressed",
-    # 思维导图核心
-    "get_mindmap",
-    # 领域书核心（系统提示每轮引用 book_hint）
-    "book_list_pages", "book_read_page", "book_turn_to",
-    # 重要事项（系统提示每轮引用 matters_manage_hint）
-    "important_matters_list", "important_matters_add",
-    "important_matters_update", "important_matters_remove",
-    # 历史翻阅（系统提示每轮引用）
-    "read_topic_messages",
-}
-
 # ── 工具场景裁剪（v2：常驻工具也按场景动态化）──
 # 目标：减少每轮固定注入的 tools schema token（成本画像显示 42 工具 ≈ 10.9k tokens，占 70%+）
 # 分三档：
@@ -98,11 +65,11 @@ ALWAYS_ON_TOOLS = {
 #   其余（场景工具）—— 从 ALWAYS_ON 移出，按话题场景动态注入 + 折叠组 discover 兜底可达
 CORE_TOOLS = {
     # 系统/执行
-    "bash", "list_tools", "system_status",
+    "bash", "list_tools", "system_status", "read_skill",
     # Web
     "web_search", "web_fetch",
     # 文件操作
-    "read_file", "write_file", "write_document", "retitle_document", "grep", "edit_file",
+    "read_file", "write_file", "write_document", "write_workbook", "retitle_document", "grep", "edit_file",
     # 代码
     "run_python",
     # 任务核心
@@ -125,6 +92,8 @@ PROTECTED_TOOLS = {
     "important_matters_list", "important_matters_add",
     "important_matters_update", "important_matters_remove",
 }
+
+ALWAYS_ON_TOOLS = CORE_TOOLS | PROTECTED_TOOLS
 
 # 场景工具：不在常驻，由 _get_scene_tools(tid) 按话题状态动态注入
 # （有 DAG→任务工具；有 mindmap→导图工具；用过记忆→记忆扩展工具）
@@ -166,7 +135,7 @@ FOLDED_TOOL_GROUPS = {
         "tools": [
             "edit_memory", "forget", "reinforce",
             "build_self_narrative", "reflection_loop",
-            "list_skill_templates", "create_skill",
+            "list_skill_templates", "create_skill", "read_skill",
             "reflect", "trace_memory", "remember_knowledge",
         ],
     },
@@ -384,55 +353,3 @@ def _checked_execute(requested, name, args, session, turn):
     except Exception as e:
         traceback.print_exc()
         return {"error": f"工具执行失败: {e}"}
-
-
-def execute_tool_loop(llm_client, messages, max_turns=10):
-    """Full tool calling loop: LLM → tool_calls → execute → feed back → repeat.
-
-    Args:
-        llm_client: callable(messages, tools) that yields events
-        messages: list of message dicts (will be mutated)
-        max_turns: max tool call rounds
-
-    Returns:
-        final_text: The final assistant response
-        tool_log: list of {name, args, result}
-    """
-    tool_defs = get_tool_defs()
-    tool_log = []
-    final_text = ""
-
-    for turn in range(max_turns):
-        has_tool_calls = False
-        turn_text = ""
-        turn_tool_calls = []
-
-        for event in llm_client(messages, tools=tool_defs):
-            et = event["type"]
-            if et == "text_delta":
-                turn_text += event["delta"]
-            elif et == "tool_call":
-                has_tool_calls = True
-                turn_tool_calls.append(event)
-            elif et == "error":
-                return turn_text, tool_log, event["error"]
-
-        if not has_tool_calls:
-            final_text = turn_text
-            break
-
-        # Execute each tool call
-        for tc in turn_tool_calls:
-            tool_name = tc["tool_name"]
-            args = tc["arguments"]
-            result = execute_tool(tool_name, args)
-            tool_log.append({"name": tool_name, "args": args, "result": result})
-            messages.append({
-                "role": "tool",
-                "tool_call_id": tc["tool_call_id"],
-                "content": json.dumps(result, ensure_ascii=False),
-            })
-
-        final_text = turn_text
-
-    return final_text, tool_log, None

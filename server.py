@@ -5490,22 +5490,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
         # Block 4: 技能（skills/ 目录，AI 可自创）
         try:
-            from skills_scanner import scan_skills
-            skills = scan_skills()
-            if skills:
-                skill_lines = []
-                for s in skills:
-                    line = f"skills/{s['name']}.md — {s['description']}"
-                    trigs = s.get("triggers") or []
-                    if trigs:
-                        line += f"（何时想起: {'；'.join(trigs)}）"
-                    if s.get("status") == "trial":
-                        line += "【试用中：匹配场景先按技能实测一次，验证有效后把 frontmatter 的 status 改为 active】"
-                    skill_lines.append(line)
-                skill_lines.append("")
-                skill_lines.append("💡 用 discover_tools('memory_advanced') 获取技能管理工具(查看模板/创建技能)")
-                skill_lines.append("   或用 write_file 直接写 skills/新技能.md（支持 YAML 元数据，status: trial 表示试用期）")
-                blocks.append(_vocab("skills_title") + "\n" + "\n".join(skill_lines))
+            from skills_scanner import build_skill_index
+            index = build_skill_index()
+            if index:
+                blocks.append(_vocab("skills_title") + "\n" + index)
         except Exception:
             pass
 
@@ -5989,6 +5977,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         _auto_downgraded = False  # 上下文压力被动降级标记（每任务最多降一次）
         _turn_retries = 0  # 连接层瞬时故障的轮级重试计数
         _dangling_retries = 0  # 防悬空检测：每请求最多强制续跑 2 次
+        _goal_reminded = False
         _reasoning_recovery = False  # One tool-capable recovery call after reasoning exhausts output.
         _protocol_retries = 0
         _protocol_incomplete = False
@@ -6008,7 +5997,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     _synced_system = _rule_block + "\n\n" + _synced_system
                 msgs[0] = {"role": "system", "content": _synced_system}
                 _auto_downgraded = False
-            msgs[0]["content"] = refresh_context(msgs[0]["content"], personal, tid, agent=role_agent, execution=_execution)
+            msgs[0]["content"] = refresh_context(msgs[0]["content"], personal, tid, agent=role_agent,
+                                                 execution=_execution, query=_execution_policy.text)
             if _intelligence:
                 msgs[0]["content"] += _intelligence.context()
             _request_tools = filter_tools(_get_enabled_tool_defs(tid))
@@ -6046,6 +6036,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             _request_estimate = chat_budget.estimate_input(_raw_request_estimate, _budget_namespace)
             budget_reason = chat_budget.reason(_request_estimate)
             if budget_reason:
+                if (_finalizing and not _tools_finalizing and _saved_files and _intelligence
+                        and _intelligence.requirements.document and _final_report['status'] in ('basic_pass', 'contract_pass')
+                        and _final_report.get('evidence', {}).get('status') == 'reviewed'):
+                    full_response = '文档已生成。程序已回读文件，内容审阅已完成，可从下方下载。'
+                    break
                 _budget_exhausted = True
                 break
             import copy
@@ -6363,6 +6358,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         continue
                 # Atomically stop accepting interjections before committing a final
                 # reply. A request arriving after this point starts the next turn.
+                if not (_goal_reminded or _finalizing or _execution_policy.requirements.planning_only):
+                    goal = _outcome.goal_state(_execution_policy)
+                    if goal and not goal['complete'] and goal['status'] != 'unverified' and not chat_budget.should_finalize(_request_estimate):
+                        _goal_reminded = True
+                        msgs.append({'role': 'user', 'content': '[任务进度核对] 尚未确认完成：' +
+                                     '、'.join(goal['pending_steps'] or ['finish_task 核验整图']) +
+                                     '。按依赖继续执行；确实受阻则说明卡点和已有成果。'})
+                        continue
                 with _cancel_lock:
                     _last_injs = _drain_injections(tid)
                     if not _last_injs:
@@ -6623,6 +6626,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         _artifacts = _outcome.artifacts()
         _verification = (_intelligence.check_delivery(_artifacts, final=True) if _intelligence and not cancel_evt.is_set()
                          else _intelligence.verify(_artifacts) if _intelligence else dict(_unverified))
+        if _verification.get('source_gap') or _verification.get('evidence', {}).get('status') in ('unverified', 'needs_revision'):
+            for artifact in _artifacts:
+                if os.path.splitext(artifact['name'])[1].lower() in {'.docx', '.pdf', '.txt', '.md'}:
+                    artifact['delivery_status'] = 'unverified_draft'
         if cancel_evt.is_set():
             with _inject_lock:
                 _inject_queues.pop(tid, None)
@@ -6675,10 +6682,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 _protocol_incomplete = True
                 reason = "模型没有返回正文，已保留实际执行结果"
             full_response = _outcome.paused_response(reason, _artifacts)
-        if (_intelligence and _intelligence.requirements.document and _artifacts
+        if (_intelligence and (_intelligence.requirements.document or _intelligence.requirements.workbook)
                 and _verification['status'] in ('failed', 'invalid_contract', 'unverified')):
             from intelligence.delivery_feedback import incomplete_document_response
-            full_response = incomplete_document_response(_verification)
+            full_response = incomplete_document_response(_verification, bool(_artifacts))
+            if budget_reason:
+                full_response += '\n本轮暂停原因：' + budget_reason
+        _goal = _outcome.goal_state(_execution_policy)
+        _goal_pending = _goal is not None and not _goal['complete'] and not _execution_policy.requirements.planning_only
+        if _goal_pending:
+            remaining_steps = '、'.join(_goal['pending_steps']) or '核验任务终态'
+            full_response = '任务尚未全部完成。待完成或核验：' + remaining_steps + '。'
+            if _outcome.last_error:
+                full_response += '\n最近的执行问题：' + _outcome.last_error
         full_response = append_artifacts(full_response, _artifacts)
         if _intelligence:
             from intelligence.runtime import annotate
@@ -6706,19 +6722,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         finish_working(tid, "done")
         with _inject_lock:
             _inject_queues.pop(tid, None)
-        # ── CMN P4: 空闲触发反思回路（2026-08-17 已禁用：自动反思产出的碎片平时不加载，对行为零约束，且每次对话后烧 LLM 调用；行为修正改由重要事项第12条承担，需要时手动调 reflect 工具/API）──
-        # def _idle_reflect():
-        #     try:
-        #         from memory.reflection import trigger_deep_integration_now
-        #         trigger_deep_integration_now(get_db())
-        #     except Exception as e:
-        #         print(f"[memory] idle reflection failed: {e}")
-        # threading.Thread(target=_idle_reflect, daemon=True).start()
-        # The legacy consolidator mixes all agents. Role memory is explicitly
-        # versioned through PersonalStore; do not run a global consolidation here.
         self._chat_json(200, {
             "response": full_response,
-            "status": "partial" if _budget_exhausted or _protocol_incomplete or _verification["status"] in ("failed", "invalid_contract", "unverified") else "done",
+            "status": "partial" if _goal_pending or _budget_exhausted or _protocol_incomplete or _verification["status"] in ("failed", "invalid_contract", "unverified") else "done",
+            "goal": _goal,
             "verification": _verification,
             "intelligence_run_id": _intelligence.id if _intelligence else None,
             "artifacts": _artifacts,

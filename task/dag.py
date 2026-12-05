@@ -446,21 +446,20 @@ class DAG:
 
     # ── Node CRUD ─────────────────────────────────
 
+    def _insert_node(self, conn, nid, task_text, parent_id, dependencies):
+        now = time.time()
+        conn.execute("""INSERT INTO task_nodes
+            (id,task_id,parent_id,task,dependencies,exec_context,version_hash,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?)""", (nid, self.task_id, parent_id, task_text, json.dumps(dependencies),
+            '{}', _make_hash(self.task_id, nid, task_text, now), now, now))
+
     def create_node(self, task_text, parent_id=None, dependencies=None, node_id=None):
         """Create a new node in the DAG. Returns the node dict."""
         with self._lock:
             c = self._conn()
             try:
                 nid = node_id or uuid.uuid4().hex[:12]
-                now = time.time()
-                deps = json.dumps(dependencies or [])
-                vhash = _make_hash(self.task_id, nid, task_text, now)
-                c.execute(
-                    """INSERT INTO task_nodes
-                       (id, task_id, parent_id, task, dependencies, exec_context, version_hash, created_at, updated_at)
-                       VALUES (?,?,?,?,?,?,?,?,?)""",
-                    (nid, self.task_id, parent_id, task_text, deps, '{}', vhash, now, now)
-                )
+                self._insert_node(c, nid, task_text, parent_id, dependencies or [])
                 c.commit()
                 row = c.execute("SELECT * FROM task_nodes WHERE id=?", (nid,)).fetchone()
                 return dict(row)
@@ -470,7 +469,7 @@ class DAG:
     def get_node(self, node_id):
         c = self._conn()
         try:
-            row = c.execute("SELECT * FROM task_nodes WHERE id=?", (node_id,)).fetchone()
+            row = c.execute("SELECT * FROM task_nodes WHERE id=? AND task_id=?", (node_id, self.task_id)).fetchone()
             return dict(row) if row else None
         finally:
             c.close()
@@ -529,29 +528,95 @@ class DAG:
         finally:
             c.close()
 
+    def _nodes(self, conn):
+        return {r["id"]: dict(r) for r in conn.execute(
+            "SELECT * FROM task_nodes WHERE task_id=? ORDER BY created_at", (self.task_id,))}
+
+    @staticmethod
+    def _children(nodes):
+        children = {}
+        for nid, n in nodes.items():
+            children.setdefault(n["parent_id"], set()).add(nid)
+        return children
+
+    @staticmethod
+    def _prerequisites(nodes, nid):
+        required, visited = set(), set()
+        while nid:
+            if nid not in nodes or nid in visited:
+                raise ValueError('任务的父节点不存在或形成环')
+            visited.add(nid)
+            required.update(json.loads(nodes[nid]['dependencies'] or '[]'))
+            nid = nodes[nid]['parent_id']
+        return required
+
+    def _validate_graph(self, nodes):
+        from graphlib import CycleError, TopologicalSorter
+        children = self._children(nodes)
+        graph = {nid: self._prerequisites(nodes, nid) | children.get(nid, set()) for nid in nodes}
+        if any(not deps <= nodes.keys() for deps in graph.values()):
+            raise ValueError('任务图包含悬空依赖')
+        try:
+            tuple(TopologicalSorter(graph).static_order())
+        except CycleError:
+            raise ValueError('修改将产生依赖环') from None
+
+    def _satisfied(self, nodes):
+        children = self._children(nodes)
+        done = {nid for nid, n in nodes.items() if n["status"] == NodeStatus.DONE and not children.get(nid)}
+        while True:
+            extra = {nid for nid, n in nodes.items() if n["status"] in {NodeStatus.DONE, NodeStatus.SPLIT}
+                     and children.get(nid) and children[nid] <= done}
+            if extra <= done:
+                return done
+            done.update(extra)
+
     def get_runnable_nodes(self):
-        """Nodes in pending state whose dependencies are all done."""
         c = self._conn()
         try:
-            rows = c.execute(
-                "SELECT * FROM task_nodes WHERE task_id=? AND status=? ORDER BY created_at",
-                (self.task_id, NodeStatus.PENDING)
-            ).fetchall()
-            runnable = []
-            for row in rows:
-                node = dict(row)
-                deps = json.loads(node.get("dependencies", "[]"))
-                if not deps:
-                    runnable.append(node)
-                else:
-                    dep_stati = c.execute(
-                        "SELECT id, status FROM task_nodes WHERE task_id=? AND id IN ({})".format(
-                            ",".join("?" for _ in deps)
-                        ), [self.task_id, *deps]
-                    ).fetchall()
-                    if len(dep_stati) == len(set(deps)) and all(ds["status"] in (NodeStatus.DONE, NodeStatus.SPLIT) for ds in dep_stati):
-                        runnable.append(node)
-            return runnable
+            nodes = self._nodes(c)
+            done = self._satisfied(nodes)
+            parents = self._children(nodes)
+            return [n for n in nodes.values() if n["id"] not in parents and n["status"] == NodeStatus.PENDING
+                    and self._prerequisites(nodes, n['id']) <= done]
+        finally:
+            c.close()
+
+    def _invalidate(self, conn, nodes, seeds):
+        children = self._children(nodes)
+        deps = {nid: set(json.loads(n["dependencies"] or "[]")) for nid, n in nodes.items()}
+        redo = set(seeds)
+        affected = set()
+        while True:
+            redo.update(nid for nid in nodes if deps[nid] & affected or nodes[nid]['parent_id'] in redo)
+            expanded = affected | redo | {nid for nid in nodes if children.get(nid, set()) & affected}
+            if expanded == affected:
+                break
+            affected = expanded
+        now = time.time()
+        conn.executemany("UPDATE task_nodes SET status=?,result=NULL,updated_at=? WHERE id=? AND task_id=?",
+                         [(NodeStatus.SPLIT if children.get(nid) else NodeStatus.PENDING,
+                           now, nid, self.task_id) for nid in affected])
+        conn.execute("""UPDATE task_instances SET status=CASE WHEN status='planning' THEN status ELSE 'running' END,
+                        finished_at=NULL,updated_at=?,dag_snapshot=NULL WHERE id=?""",
+                     (now, self.task_id))
+        return affected
+
+    def rework(self, node_ids):
+        if not isinstance(node_ids, list) or not node_ids:
+            raise ValueError("返工需要节点 ID 列表")
+        c = self._conn()
+        try:
+            c.execute("BEGIN IMMEDIATE")
+            nodes = self._nodes(c)
+            if not set(node_ids) <= nodes.keys():
+                raise ValueError("返工节点不属于当前任务")
+            affected = self._invalidate(c, nodes, node_ids)
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='work_memory'").fetchone():
+                c.execute("UPDATE work_memory SET status='closed' WHERE task_id=? AND node_id IN (" +
+                          ",".join("?" for _ in affected) + ") AND status='open'", (self.task_id, *affected))
+            c.commit()
+            return sorted(affected)
         finally:
             c.close()
 
@@ -589,10 +654,19 @@ class DAG:
         with self._lock:
             c = self._conn()
             try:
-                node = c.execute("SELECT * FROM task_nodes WHERE id=?", (node_id,)).fetchone()
+                c.execute("BEGIN IMMEDIATE")
+                nodes = self._nodes(c)
+                node = nodes.get(node_id)
                 if not node:
                     raise ValueError(f"Node {node_id} not found")
                 old = node["status"]
+                if new_status in {NodeStatus.RUNNING, NodeStatus.DONE}:
+                    done = self._satisfied(nodes)
+                    missing = self._prerequisites(nodes, node_id) - done
+                    if new_status == NodeStatus.DONE:
+                        missing.update(self._children(nodes).get(node_id, set()) - done)
+                    if missing:
+                        raise ValueError("前置步骤尚未完成：" + ", ".join(sorted(missing)))
                 if new_status not in NodeStatus.VALID_TRANSITIONS.get(old, set()):
                     raise ValueError(f"Invalid transition: {old} → {new_status}")
                 now = time.time()
@@ -667,34 +741,62 @@ class DAG:
 
     # ── Graph modification methods (流程图即工作面板) ──
 
+    def split_node(self, node_id, sub_tasks):
+        from task.planner import structured_plan
+        if not isinstance(sub_tasks, list) or not 1 <= len(sub_tasks) <= 5:
+            raise ValueError('拆分需提供 1 至 5 个子任务')
+        prepared = []
+        for i, step in enumerate(sub_tasks):
+            entry = {'task': step} if isinstance(step, str) else step
+            if not isinstance(entry, dict):
+                raise ValueError('子任务须包含任务描述')
+            prepared.append({'id': f'sub_{i}', **entry})
+        steps = structured_plan(prepared)['nodes']
+        ids = {step['id']: uuid.uuid4().hex[:12] for step in steps}
+        c = self._conn()
+        try:
+            c.execute('BEGIN IMMEDIATE')
+            nodes = self._nodes(c)
+            parent = nodes.get(node_id)
+            if not parent or parent['status'] not in {NodeStatus.RUNNING, NodeStatus.BLOCKED} or self._children(nodes).get(node_id):
+                raise ValueError('只能拆分本任务正在执行或受阻的叶节点')
+            for step in steps:
+                nid = ids[step['id']]
+                deps = [ids[d] for d in step['dependencies']]
+                self._insert_node(c, nid, step['task'], node_id, deps)
+                edges = [(node_id, 'flow'), *((dep, 'dependency') for dep in deps)]
+                c.executemany('INSERT INTO task_edges(id,task_id,source,target,edge_type,created_at) VALUES(?,?,?,?,?,?)',
+                              [(uuid.uuid4().hex[:12], self.task_id, ref, nid, kind, time.time()) for ref, kind in edges])
+            c.execute("UPDATE task_nodes SET status='split',result=NULL,updated_at=? WHERE id=? AND task_id=?",
+                      (time.time(), node_id, self.task_id))
+            c.commit()
+            return [{'id': ids[s['id']], 'task': s['task']} for s in steps]
+        finally:
+            c.close()
+
     def insert_node(self, parent_id=None, task_text="", dependencies=None):
-        """Insert a new node at a specific position in the DAG.
-
-        Automatically creates explicit edges in task_edges:
-          - parent_id → new node (flow edge)
-          - each dependency → new node (dependency edge)
-
-        This keeps task_edges in sync with the node tree, so the flowchart
-        always shows connections without relying on _derive_edges_from_legacy.
-
-        Args:
-            parent_id: Parent node ID (None = root level).
-            task_text: Node task description.
-            dependencies: List of node IDs that must complete before this node.
-
-        Returns: New node dict.
-        """
-        node = self.create_node(task_text, parent_id=parent_id, dependencies=dependencies)
-        # Create explicit edges for connectivity
-        if parent_id:
-            self.create_edge(parent_id, node["id"], "flow")
-        if dependencies:
-            for dep_id in dependencies:
-                if dep_id != parent_id and dep_id:  # avoid dup with parent_id edge
-                    self.create_edge(dep_id, node["id"], "dependency")
-        # 结构编辑：终态任务拉回 running（加节点 = 改图）
-        self._mark_structural_change()
-        return node
+        """Publish the node, displayed edges and invalidated outputs atomically."""
+        deps = [] if dependencies is None else dependencies
+        if (not isinstance(task_text, str) or not task_text.strip() or not isinstance(deps, list)
+                or not all(isinstance(d, str) for d in deps) or len(set(deps)) != len(deps)):
+            raise ValueError('插入节点需要任务描述和不重复的依赖 ID 列表')
+        c = self._conn()
+        try:
+            c.execute('BEGIN IMMEDIATE')
+            nid = uuid.uuid4().hex[:12]
+            self._insert_node(c, nid, task_text, parent_id, deps)
+            nodes = self._nodes(c)
+            self._validate_graph(nodes)
+            edges = [(d, 'dependency') for d in deps]
+            if parent_id:
+                edges.append((parent_id, 'flow'))
+            c.executemany('INSERT INTO task_edges(id,task_id,source,target,edge_type,created_at) VALUES(?,?,?,?,?,?)',
+                          [(uuid.uuid4().hex[:12], self.task_id, d, nid, kind, time.time()) for d, kind in edges])
+            self._invalidate(c, nodes, [nid])
+            c.commit()
+            return self.get_node(nid)
+        finally:
+            c.close()
 
     def remove_node(self, node_id, reroute=True):
         """Remove a node from the DAG. Reroute children to parent so the graph stays connected.
@@ -754,26 +856,38 @@ class DAG:
                 c.close()
 
     def update_dependencies(self, node_id, new_dependencies):
-        """Change a node's dependency list mid-execution. Returns updated node."""
-        node = self.get_node(node_id)
-        if not node:
-            return {"error": f"node {node_id} not found"}
-
-        with self._lock:
-            c = self._conn()
-            try:
+        """Validate the full candidate graph before publishing dependency changes."""
+        c = self._conn()
+        try:
+            c.execute("BEGIN IMMEDIATE")
+            nodes = self._nodes(c)
+            if node_id not in nodes:
+                raise ValueError("节点不属于当前任务")
+            if (not isinstance(new_dependencies, list) or any(not isinstance(n, str) for n in new_dependencies)
+                    or len(set(new_dependencies)) != len(new_dependencies) or not set(new_dependencies) <= nodes.keys()):
+                raise ValueError("依赖需要本任务内互不重复的节点 ID")
+            old = set(json.loads(nodes[node_id]["dependencies"] or "[]"))
+            desired = set(new_dependencies)
+            if old != desired:
+                nodes[node_id]['dependencies'] = json.dumps(new_dependencies)
+                self._validate_graph(nodes)
                 now = time.time()
-                c.execute(
-                    "UPDATE task_nodes SET dependencies=?, updated_at=? WHERE id=?",
-                    (json.dumps(new_dependencies), now, node_id)
-                )
-                c.commit()
-                row = c.execute("SELECT * FROM task_nodes WHERE id=?", (node_id,)).fetchone()
-                # 结构编辑：改依赖 = 改图，终态任务拉回 running
-                self._mark_structural_change()
-                return dict(row) if row else {"error": "node lost after update"}
-            finally:
-                c.close()
+                c.execute("UPDATE task_nodes SET dependencies=?,updated_at=? WHERE id=? AND task_id=?",
+                          (json.dumps(new_dependencies), now, node_id, self.task_id))
+                for source in old - desired:
+                    c.execute("DELETE FROM task_edges WHERE task_id=? AND source=? AND target=? AND edge_type='dependency'",
+                              (self.task_id, source, node_id))
+                for source in desired - old:
+                    if not c.execute("SELECT 1 FROM task_edges WHERE task_id=? AND source=? AND target=?",
+                                     (self.task_id, source, node_id)).fetchone():
+                        c.execute("INSERT INTO task_edges(id,task_id,source,target,edge_type,created_at) VALUES(?,?,?,?,?,?)",
+                                  (uuid.uuid4().hex, self.task_id, source, node_id, 'dependency', now))
+                if nodes[node_id]["status"] != NodeStatus.PENDING:
+                    self._invalidate(c, nodes, [node_id])
+            c.commit()
+            return self.get_node(node_id)
+        finally:
+            c.close()
 
     def get_execution_trace(self):
         """Get execution trace for all nodes — for review/rework (step ⑤).

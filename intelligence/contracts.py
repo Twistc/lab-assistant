@@ -7,7 +7,7 @@ import re
 COMMON = {"path", "evidence"}
 TABLE = {"columns", "min_rows", "max_rows"}
 TEXT = {"min_chars", "max_chars", "min_han_chars", "max_han_chars", "min_paragraphs", "max_paragraphs", "required_text", "required_title", "skip_first_paragraph", "_policy"}
-SUPPORTED = {".xlsx": TABLE | {"sheets", "ranges"}, ".csv": TABLE,
+SUPPORTED = {".xlsx": TABLE | {"sheets", "ranges", "min_labeled_rows"}, ".csv": TABLE,
              ".json": {"json_keys"}, ".docx": TEXT, ".txt": TEXT, ".md": TEXT,
              ".pdf": set(), ".pptx": set()}
 
@@ -51,6 +51,8 @@ def normalize(spec):
     if len(json.dumps(spec, ensure_ascii=False)) > 12000:
         raise ContractError("验收标准过长", path=name)
     value = {**spec, "path": name, "evidence": spec["evidence"].strip()}
+    if 'min_labeled_rows' in value and (type(value['min_labeled_rows']) is not int or not 1 <= value['min_labeled_rows'] <= 100000):
+        raise ContractError('min_labeled_rows 需要 1 至 100000 之间的整数', path=name)
     for unit, limit in (("rows", 100000), ("chars", 1000000), ("han_chars", 1000000), ("paragraphs", 100000)):
         for key in ("min_"+unit, "max_"+unit):
             if key in value and (type(value[key]) is not int or not 0 <= value[key] <= limit):

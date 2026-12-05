@@ -23,11 +23,20 @@ class ReviewClient:
         messages = [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]
         estimate = estimate_tokens(messages)
         # Keep a generation/repair call and its input available after reviewing.
-        last_review = getattr(self, 'delivery_only', False) or self.turn.evidence_review.calls >= self.turn.evidence_review.max_reviews or self.turn.quality_repairs > 0
-        reserve = self.budget.final_reserve if last_review else max(4096, getattr(self.turn, 'generation_input_estimate', 0) + 2048) + self.budget.final_reserve
-        if (self.turn.cancel.is_set() or self.budget.max_calls - self.budget.calls < (2 if last_review else 3)
-                or self.budget.should_finalize(estimate + reserve) or self.budget.reason(estimate + max_tokens + reserve)):
+        if self.turn.cancel.is_set() or self.budget.reason(estimate):
             raise ReviewDeferred('review_budget_reserved')
+        if getattr(self, 'delivery_only', False):
+            # The server can deliver a verified file without another model
+            # summary. Spend the last affordable call on its outstanding check.
+            max_tokens = min(max_tokens, self.budget.max_tokens - self.budget.tokens - estimate - 128)
+            if max_tokens < 128:
+                raise ReviewDeferred('review_budget_reserved')
+        else:
+            last_review = self.turn.evidence_review.calls >= self.turn.evidence_review.max_reviews or self.turn.quality_repairs > 0
+            reserve = self.budget.final_reserve if last_review else max(4096, getattr(self.turn, 'generation_input_estimate', 0) + 2048) + self.budget.final_reserve
+            if (self.budget.max_calls - self.budget.calls < (2 if last_review else 3)
+                    or self.budget.should_finalize(estimate + reserve) or self.budget.reason(estimate + max_tokens + reserve)):
+                raise ReviewDeferred('review_budget_reserved')
         config, route = self.turn.choose(self.base, messages, [], estimate, stage='review', json_output=True)
         config = copy.copy(config)
         config.thinking = 'disabled'

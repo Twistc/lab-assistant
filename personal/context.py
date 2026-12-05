@@ -47,11 +47,16 @@ def resolve_memories(items):
     return resolved
 
 
-def context_payload(personal, topic_id, *, agent=None, memories=None, execution=None):
+def context_payload(personal, topic_id, *, agent=None, memories=None, execution=None, query=''):
     agent = agent or personal.agent_for_topic(topic_id)
     resolved = resolve_memories(personal.memories(topic_id) if memories is None else memories)
     chosen, size = [], 0
-    for item in sorted(resolved.values(), key=lambda x: x["updated_at"], reverse=True):
+    from research.store import terms
+    query_terms = {word for word in terms(query) if len(word) > 1}
+    def rank(item):
+        words = terms(item['key'] + ' ' + item['content'])
+        return len(query_terms.intersection(words)), item['updated_at']
+    for item in sorted(resolved.values(), key=rank, reverse=True):
         entry = {k: item[k] for k in ("id", "key", "kind", "scope", "content", "version")}
         length = len(json.dumps(entry, ensure_ascii=False))
         if len(chosen) >= 12 or size + length > 3600:
@@ -72,10 +77,10 @@ def context_payload(personal, topic_id, *, agent=None, memories=None, execution=
                                   for d in personal.memory_decisions(topic_id)[:4]], "delegations": context_tasks(topic_id)}
 
 
-def refresh_context(system, personal, topic_id, *, agent=None, execution=None):
+def refresh_context(system, personal, topic_id, *, agent=None, execution=None, query=''):
     # Replace after focus recomposition. Pin the role config per request; memories stay fresh.
     base = system.split(MARKER, 1)[0]
-    payload = context_payload(personal, topic_id, agent=agent, execution=execution)
+    payload = context_payload(personal, topic_id, agent=agent, execution=execution, query=query)
     return base + MARKER + INSTRUCTIONS + json.dumps(payload, ensure_ascii=False)
 
 

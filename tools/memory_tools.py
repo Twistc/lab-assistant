@@ -1404,6 +1404,21 @@ def _fallback_summary(texts_combined: str) -> str:
         f"遗留：无（机械摘要，可 expand_compressed 看原文）"
     )
 
+@register_tool("read_skill", "通过本轮技能索引中的 id 读取技能正文。",
+               {"type": "object", "properties": {"id": {"type":"string"}}, "required":["id"]})
+def read_skill(id):
+    from pathlib import Path
+    from skills_scanner import scan_skills
+    item = next((s for s in scan_skills() if s["id"] == id), None)
+    if not item:
+        return {"error": "技能不在已登记的索引中"}
+    with Path(item["path"]).open(encoding="utf-8") as source:
+        content = source.read(64001)
+    if len(content) > 64000:
+        return {"error": "技能超过单次读取上限"}
+    return {"id": id, "status": item["status"], "content": content}
+
+
 @register_tool(
     name="list_skill_templates",
     description="列出可用的技能模板。AI 可以用这些模板快速创建新技能。",
@@ -1462,7 +1477,7 @@ def list_skill_templates():
 def create_skill(template: str = "generic", name: str = "", purpose: str = "",
                  tags: str = "", triggers: str = "", tools: str = ""):
     try:
-        from skills_scanner import create_skill_from_template, build_skill_index
+        from skills_scanner import create_skill_from_template
         path = create_skill_from_template(
             template, name,
             PURPOSE=purpose, TAGS=tags, TRIGGERS=triggers, TOOLS=tools,
@@ -1471,7 +1486,7 @@ def create_skill(template: str = "generic", name: str = "", purpose: str = "",
             return f"❌ 模板 '{template}' 不存在。用 list_skill_templates 查看可用模板。"
         return (
             f"✅ 技能已创建: {path}\n\n"
-            f"用 read_file('{path}') 查看模板内容，edit_file 补充细节。\n"
+            f"用 read_skill(id='{name}') 查看技能内容。\n"
             f"已热加载，下次对话即可使用。"
         )
     except Exception as e:

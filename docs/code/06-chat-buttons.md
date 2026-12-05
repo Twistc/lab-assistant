@@ -2,7 +2,7 @@
 
 [目录](README.md) · [上一章](05-modules.md) · [下一章](07-research-buttons.md)
 
-本章解释原聊天页保留的交互。主要源码是 [public/index.html](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/public/index.html>)；思维导图另在 [mindmap.js](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/public/mindmap.js>)。在[源码地图](atlas.html)搜索表中的函数名，可以展开完整实现；第 12 章给出静态控件、动态菜单和事件委托的逐项行号。相同动作的桌面/移动端入口合并解释，动态文件名、模型名不逐个列举。
+本章解释原聊天页保留的交互。主要源码是 [public/index.html](<../../public/index.html>)；思维导图另在 [mindmap.js](<../../public/mindmap.js>)。在[源码地图](atlas.html)搜索表中的函数名，可以展开完整实现；第 12 章给出静态控件、动态菜单和事件委托的逐项行号。相同动作的桌面/移动端入口合并解释，动态文件名、模型名不逐个列举。
 
 新增“后台协作”、派工选择卡、子助手提问、记忆范围选择卡的逐按钮链路见 [第 14 章](14-async-collaboration.md)。切换话题的异步响应现在用 topic_id 与 switchSeq 双重检查，避免旧请求回到新对话；这与原消息 ID 去重分别处理归属和重复投递。
 
@@ -216,7 +216,7 @@ Guardian、同步、本地模型均有独立前提；菜单存在不能作为这
 | 技能条目 / 返回 | `viewSkill` → `/api/skill-content?name=...`；返回 `openSysMemory` | 查看技能正文，不等于执行技能 |
 | 碎片列表 / 图切换 | `lazyLoadFrags/toggleFragView/loadFragGraph` → `/api/memory/fragments`、`/api/memory/graph` | 检查原有长期记忆碎片和连接 |
 
-另一个只读页 [cmn-viz.html](<C:/Users/Twist/OneDrive/文档/codexwork/lab-assistant/public/cmn-viz.html>) 提供记忆网络、关系图、文件金字塔页签。页签/文件选择触发 `loadView`；刷新重新取图，缩放 ± 调 `graph.zoomTo`，适应窗口调 `zoomToFit`，重置恢复比例并居中。文件金字塔需要先选文件；这些按钮不启动模型、不更改记忆事实。
+另一个只读页 [cmn-viz.html](<../../public/cmn-viz.html>) 提供记忆网络、关系图、文件金字塔页签。页签/文件选择触发 `loadView`；刷新重新取图，缩放 ± 调 `graph.zoomTo`，适应窗口调 `zoomToFit`，重置恢复比例并居中。文件金字塔需要先选文件；这些按钮不启动模型、不更改记忆事实。
 
 ## 10. 如何从任意按钮继续追踪
 

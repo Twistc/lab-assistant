@@ -238,8 +238,8 @@ def start_node(task_id: str, node_id: str):
         wm = WorkMemory(task_id)
         attention = AttentionFocus()
         store = _get_memory_store()
-        slide_in(dag, wm, node_id, store, attention)
         dag.set_status(node_id, "running")
+        slide_in(dag, wm, node_id, store, attention)
         node = dag.get_node(node_id)
         context = attention.get_all_blocks_text()
         return {
@@ -304,16 +304,11 @@ def complete_node(task_id: str, node_id: str, result: str,
         except (json.JSONDecodeError, TypeError):
             issue_list = []
 
-        # Record issues
-        for issue in issue_list:
-            etype = issue.get("type", "question")
-            text = issue.get("text", "")
-            if text:
-                wm.add_entry(node_id, etype, text)
-
         # Check for blockers — set status, handling idempotent transitions
         node = dag.get_node(node_id)
-        current = node["status"] if node else "pending"
+        if not node:
+            return {'error': '节点不属于当前任务'}
+        current = node['status']
         any_blocker = any(i.get("type") == "blocker" for i in issue_list)
         if any_blocker:
             if current != "blocked":
@@ -325,6 +320,9 @@ def complete_node(task_id: str, node_id: str, result: str,
         elif current in ("pending", "running"):
             dag.set_status(node_id, "done", result=result)
         # else: already blocked/failed/done — keep as-is
+        for issue in issue_list:
+            if issue.get("text"):
+                wm.add_entry(node_id, issue.get("type", "question"), issue["text"])
 
         # Roundtrip check
         rt_info = None
@@ -525,7 +523,7 @@ def report_blocker(task_id: str, node_id: str, description: str):
             },
             "sub_tasks": {
                 "type": "string",
-                "description": "子任务列表，JSON数组：[{\"task\":\"子任务描述\",\"dependencies\":[\"前置子节点id\"]}]",
+                "description": "1 至 5 个子任务的 JSON 数组，每项含 id、task 和本次拆分内的 dependencies。",
             },
         },
         "required": ["task_id", "node_id", "sub_tasks"],
@@ -535,26 +533,12 @@ def dynamic_split(task_id: str, node_id: str, sub_tasks: str):
     """Dynamically split a node into children during execution."""
     try:
         dag = DAG(task_id)
-        parent = dag.get_node(node_id)
-        if not parent:
-            return {"error": f"节点 {node_id} 不存在"}
-
         try:
             tasks = json.loads(sub_tasks) if isinstance(sub_tasks, str) else sub_tasks
         except (json.JSONDecodeError, TypeError):
             return {"error": "sub_tasks 格式错误，需要JSON数组"}
 
-        created = []
-        id_map = {}
-        for i, st in enumerate(tasks[:5]):
-            task_text = st.get("task", st if isinstance(st, str) else "")
-            deps = [id_map.get(d, "") for d in st.get("dependencies", []) if d in id_map]
-            child = dag.create_node(task_text, parent_id=node_id, dependencies=deps)
-            id_map[st.get("id", f"sub_{i}")] = child["id"]
-            created.append(child)
-
-        # Mark parent as split
-        dag.set_status(node_id, "split")
+        created = dag.split_node(node_id, tasks)
 
         _save_dag_if_bound(dag)
         return {
@@ -714,37 +698,15 @@ def get_execution_trace(task_id: str):
     },
 )
 def rework_subtree(task_id: str, node_ids: str):
-    """Mark nodes as pending again for rework. Clears their results and resets work memory entries."""
+    """Reset selected work and all outputs derived from it."""
     try:
         dag = DAG(task_id)
-        wm = WorkMemory(task_id)
         ids = json.loads(node_ids) if isinstance(node_ids, str) else node_ids
-        reset = []
-        errors = []
-        for nid in ids:
-            node = dag.get_node(nid)
-            if not node:
-                errors.append(f"node {nid} not found")
-                continue
-            try:
-                dag.set_status(nid, "pending", result=None)
-                # Clear work memory entries for this node
-                entries = wm.get_node_entries(nid)
-                for e in entries:
-                    wm.close_entry(e["id"])
-                reset.append(nid)
-            except ValueError as ve:
-                errors.append(f"node {nid}: {ve}")
-        info = f"返工 {len(reset)} 个节点"
-        if errors:
-            info += f"，{len(errors)} 个失败: {'; '.join(errors[:3])}"
-        return {
-            "reset_nodes": reset,
-            "errors": errors,
-            "info": info,
-        }
-    except Exception as e:
-        return {"error": str(e)}
+        reset = dag.rework(ids)
+        _save_dag_if_bound(dag)
+        return {"reset_nodes": reset, "errors": [], "info": f"已让 {len(reset)} 个节点及其旧结果失效"}
+    except (ValueError, TypeError) as error:
+        return {"error": str(error)}
 
 
 # ── 模板工具（⑥→① 模板复用） ─────────────────────

@@ -57,5 +57,5 @@ node --test tests/chat_identity.test.js tests/money.test.js
 
 自动审批检查拦截了删除以下本轮遗留临时副本的操作（包括后续缩小到指定配置文件的删除），理由仅为 `blocked by policy`，未提供更详细原因。主目录不受影响；它们可由用户在文件管理器清理，其中 personal 副本包含测试时复制的本地模型配置，文档不记录密钥内容：
 
-- `C:\Users\Twist\AppData\Local\Temp\lab-runtime-boundaries-vf9qz3fr`
-- `C:\Users\Twist\AppData\Local\Temp\lab-assistant-personal-acceptance-om47nri_`
+- `<TEMP>/lab-runtime-boundaries-vf9qz3fr`
+- `<TEMP>/lab-assistant-personal-acceptance-om47nri_`

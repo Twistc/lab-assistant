@@ -16,11 +16,12 @@ Format:
 
   Full instructions. Free-form markdown.
 
-Skills live in skills/ directory. AI creates them with write_file or create_skill,
-reads them with read_file. Scanner builds an index for the system prompt.
+Skills live in skills/. create_skill writes them and read_skill opens indexed
+entries independently of the active conversation workspace.
 In frozen mode, user-created skills go to exe_dir/skills/ (writable).
 """
 import os
+from pathlib import Path
 import re
 import sys
 
@@ -69,6 +70,8 @@ def scan_skills():
         if fn.startswith("_"):
             continue
         filepath = os.path.join(SKILLS_DIR, fn)
+        if Path(filepath).is_symlink() or not Path(filepath).is_file():
+            continue
         try:
             with open(filepath, "r", encoding="utf-8") as f:
                 content = f.read(2000)
@@ -93,6 +96,7 @@ def scan_skills():
 
         status = meta.get("status", "active")
         skills.append({
+            "id": fn[:-3],
             "name": name,
             "description": desc or name,
             "path": filepath,
@@ -110,8 +114,9 @@ def build_skill_index():
         return ""
     lines = []
     for s in skills:
-        tags_str = f" [{', '.join(s['tags'])}]" if s.get("tags") else ""
-        lines.append(f"skills/{s['name']}.md — {s['description']}{tags_str}")
+        triggers = '；'.join(s['triggers'])
+        lines.append(f"{s['id']} ({s['status']}) {s['description']} {triggers}".rstrip())
+    lines.append("用 read_skill(id) 读取列出的技能正文。")
     return "\n".join(lines)
 
 

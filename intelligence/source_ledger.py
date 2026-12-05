@@ -5,7 +5,7 @@ import math
 import re
 import time
 
-from intelligence.search_quality import url_key
+from intelligence.search_quality import url_key, subject_matches
 from intelligence.web_sources import access_challenge, search_index
 
 
@@ -52,7 +52,7 @@ class SourceLedger:
         self.failures = []
         self.focus_spans = set()
 
-    def observe(self, name, args, result):
+    def observe(self, name, args, result, task=''):
         value = result.get('result', result) if isinstance(result, dict) else result
         if name == 'web_search' and isinstance(value, dict):
             for item in (value.get('items', []) + value.get('uncertain_items', []))[:20]:
@@ -88,6 +88,16 @@ class SourceLedger:
             if search_index(url) or search_index(requested):
                 return None
         if not isinstance(content, str) or len(content.strip()) < (4 if name == 'read_source_evidence' else 80) or content.startswith('抓取失败') or access_challenge(content):
+            return None
+        if name == 'web_fetch' and not subject_matches(task, content[:60000]):
+            self.failures = (self.failures + [{'url': url, 'status': 'off_topic'}])[-8:]
+            rejected = {'status': 'off_topic', 'url': url, 'reason': '原文与用户指定主题缺少可核对的关联，未作为事实依据。请换具体来源或交代缺少的依据。'}
+            if isinstance(result, dict):
+                if 'result' in result:
+                    result['result'] = rejected
+                else:
+                    result.clear()
+                    result.update(rejected)
             return None
         key = 'src_' + hashlib.sha256(identity.encode()).hexdigest()[:12]
         if key not in self.sources and len(self.sources) >= 8:

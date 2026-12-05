@@ -52,7 +52,7 @@ def result_failed(result):
     return isinstance(value, dict) and bool(
         value.get('error') or value.get('isError') or value.get('ok') is False or value.get('success') is False or value.get('executed') is False
         or value.get('exit_code', 0) not in (None, 0)
-        or value.get('status') in ('error', 'failed', 'blocked', 'unavailable', 'access_challenge', 'search_stopped'))
+        or value.get('status') in ('error', 'failed', 'blocked', 'unavailable', 'access_challenge', 'off_topic', 'search_stopped'))
 
 
 # Explicit planning permits inspection and plan metadata, never shell/code,
@@ -64,7 +64,7 @@ PLAN_TOOLS = frozenset({
     'dynamic_split', 'save_task_template', 'load_task_template', 'get_execution_trace',
     'get_thought_chain', 'update_task_brief', 'write_draft', 'name_task', 'rename_topic',
     'get_workspace', 'get_topic_tree', 'current_topic', 'list_topics', 'system_status', 'list_tools',
-    'read_file', 'grep', 'file_search', 'web_search', 'web_fetch',
+    'read_file', 'read_skill', 'grep', 'file_search', 'web_search', 'web_fetch',
     'search_sources', 'read_source_evidence', 'read_evidence', 'restore_tool_result',
     'book_list_pages', 'book_read_page', 'book_search', 'book_turn_to',
     'read_topic_messages', 'read_history_before', 'get_first_message', 'expand_compressed',

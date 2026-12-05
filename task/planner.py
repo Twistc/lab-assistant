@@ -221,31 +221,6 @@ def _fallback_plan(user_request):
     }
 
 
-def dynamic_split(node, sub_tasks, llm_prompt_fn=None):
-    """Dynamically split a node into child nodes.
-
-    Returns list of child node dicts with edges:
-    {"nodes": [...], "edges": [...]}
-    """
-    if not sub_tasks:
-        return {"nodes": [], "edges": []}
-    # Simple: one sub-task per child, sequential by default
-    children = []
-    edges = []
-    prev_id = None
-    for i, task_desc in enumerate(sub_tasks[:5]):  # max 5 children
-        cid = f"{node['id']}_sub_{i+1}"
-        children.append({"id": cid, "task": task_desc})
-        # Edge from parent to first child
-        if i == 0:
-            edges.append({"source": node["id"], "target": cid, "edge_type": "flow"})
-        else:
-            # Sequential: prev child → this child
-            edges.append({"source": prev_id, "target": cid, "edge_type": "flow"})
-        prev_id = cid
-    return {"nodes": children, "edges": edges}
-
-
 def template_load(user_request, memory_store=None, llm_prompt_fn=None):
     """Try to load a matching task template from L3 memory.
 

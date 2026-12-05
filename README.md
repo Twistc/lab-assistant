@@ -7,7 +7,7 @@
 先安装 **Python 3.13**（勾选 Add Python to PATH）和 Git。也可以在 GitHub 的 Code 菜单下载 ZIP 并解压。
 
 ```powershell
-git clone https://github.com/Twistc/lab-assistant.git
+git clone --branch review/current-source https://github.com/Twistc/lab-assistant.git
 cd lab-assistant
 .\setup.bat
 ```
@@ -65,7 +65,7 @@ python -m unittest discover -s tests -q
 node --test tests/chat_identity.test.js tests/money.test.js
 ```
 
-GitHub Actions 会在全新 Linux 环境安装依赖、运行回归测试并启动 Docker 容器。任务记录见仓库 Actions 页；付费模型生成需要自行配置 Key，自动检查不会上传或使用个人凭据。
+这些回归测试可以离线运行。体验模型聊天和研究时，需要配置自己的 API Key。
 
 - [架构与模块](docs/TECHNICAL.md)
 - [源码技术手册](docs/code/README.md)

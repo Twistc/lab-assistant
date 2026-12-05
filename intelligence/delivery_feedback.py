@@ -35,15 +35,18 @@ def compact_report(report):
             'next_action': next_action(report)}
 
 
-def incomplete_document_response(report):
+def incomplete_document_response(report, has_files=True):
     """Use measured outcomes when the model incorrectly calls unknown a pass."""
-    lines = ['本轮文件已保留，但尚未完成全部检查，当前为部分完成。']
+    lines = ['部分完成。本轮文件已保留，尚有未通过的交付要求。' if has_files else '本轮尚未生成要求的交付文件。']
+    lines.extend(report.get('coverage_gaps', [])[:3])
     for f in report.get('files', []):
         if f.get('purpose') == 'auxiliary':
             continue
         metrics = f.get('metrics', {})
-        if metrics:
+        if 'chars' in metrics and 'han_chars' in metrics:
             lines.append(f"{f['path']}：{metrics['chars']} 个非空白字符（含标点）、{metrics['han_chars']} 个汉字。")
+        if f.get('errors'):
+            lines.append(f"{f['path']}：" + '；'.join(f['errors'][:3]))
         if len(lines) >= 5:
             break
     evidence = report.get('evidence', {})
@@ -52,6 +55,12 @@ def incomplete_document_response(report):
         for f in evidence.get('files', [])[:2]:
             if f.get('coverage', {}).get('status') == 'partial':
                 lines.append('未完成：' + f['coverage']['reason'])
+            for issue in [i for i in f.get('issues', []) if i.get('paragraph') != 'task'][:2]:
+                lines.append('待核对「' + str(issue.get('text', ''))[:110] + '」：' + str(issue.get('reason', '缺少依据'))[:160])
     elif evidence.get('status') == 'unverified':
         lines.append('最新文件尚未完成内容审阅；问题列表为空也不代表通过。')
+        for item in evidence.get('files', [])[:2]:
+            reason = item.get('reason')
+            if reason:
+                lines.append('尚待核验：' + ('本轮剩余额度不足以完成资料审阅。' if reason == 'review_budget_reserved' else reason))
     return '\n\n'.join(lines)

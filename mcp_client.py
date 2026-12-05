@@ -56,6 +56,7 @@ class MCPServer:
 
     def __init__(self, name, config):
         self.name = name
+        self.config = config
         self.command = config.get("command", "")
         self.args = config.get("args", [])
         self.env = config.get("env", {})
@@ -185,17 +186,15 @@ class MCPServer:
 # ── Global manager ────────────────────────────────────
 
 _mcp_servers: dict[str, MCPServer] = {}
-_mcp_loaded = False
 _mcp_lock = threading.Lock()
 
 
 def _load_config():
     """Find mcp_servers.json in project root or executable dir."""
-    candidates = []
-    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    candidates.append(os.path.join(base, SERVER_FILE))
-    if getattr(sys, 'frozen', False):
-        candidates.append(os.path.join(os.path.dirname(sys.executable), SERVER_FILE))
+    base = os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else os.path.abspath(__file__))
+    candidates = [os.path.join(base, SERVER_FILE)]
+    if not getattr(sys, 'frozen', False):
+        candidates.append(os.path.join(os.path.dirname(base), SERVER_FILE))  # existing source installs
     for path in candidates:
         if os.path.isfile(path):
             with open(path, "r", encoding="utf-8") as f:
@@ -205,25 +204,28 @@ def _load_config():
 
 def load_mcp_servers():
     """Start all configured MCP servers and discover tools. Idempotent."""
-    global _mcp_loaded
     with _mcp_lock:
-        if _mcp_loaded:
-            return len(_mcp_servers)
-        config = _load_config()
-        for name, cfg in config.get("servers", {}).items():
+        configured = _load_config().get("servers", {})
+        if not isinstance(configured, dict) or any(not isinstance(v, dict) for v in configured.values()):
+            raise ValueError("servers 需要以服务名为键的配置对象")
+        for name, srv in list(_mcp_servers.items()):
+            if configured.get(name) != srv.config or not srv.process or srv.process.poll() is not None:
+                _mcp_servers.pop(name).stop()
+        for name, cfg in configured.items():
             if name in _mcp_servers:
                 continue
             srv = MCPServer(name, cfg)
             if srv.start():
                 _mcp_servers[name] = srv
-        _mcp_loaded = True
+            else:
+                srv.stop()
         return len(_mcp_servers)
 
 
 def get_mcp_tool_defs():
     """Get OpenAI-compatible tool definitions for all MCP tools."""
     defs = []
-    for name, srv in _mcp_servers.items():
+    for name, srv in _mcp_servers.copy().items():
         for tool in srv.tools:
             schema = tool.get("inputSchema", {"type": "object", "properties": {}})
             defs.append({
@@ -238,7 +240,7 @@ def get_mcp_tool_defs():
 
 def execute_mcp_tool(full_name, args):
     """Execute an MCP tool. full_name format: mcp_{server}__{tool}"""
-    for sname, srv in _mcp_servers.items():
+    for sname, srv in _mcp_servers.copy().items():
         prefix = f"mcp_{sname}__"
         if full_name.startswith(prefix):
             tool_name = full_name[len(prefix):]
@@ -249,7 +251,7 @@ def execute_mcp_tool(full_name, args):
 def list_mcp_servers():
     """List running MCP servers and their tools."""
     result = {}
-    for name, srv in _mcp_servers.items():
+    for name, srv in _mcp_servers.copy().items():
         result[name] = {
             "tools": [t["name"] for t in srv.tools],
             "running": srv.process is not None and srv.process.poll() is None,
